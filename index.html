@@ -97,6 +97,8 @@ select.input.mini{width:auto;padding:8px 30px 8px 12px;font-size:14px}
 .ent .txt{font-size:15px;line-height:1.65;white-space:pre-wrap;word-break:break-word;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
 .ent .txt.dim{color:var(--sub);font-size:14px}
 .tag{display:inline-block;padding:2px 8px;border-radius:8px;font-size:11px;background:var(--card2);color:var(--sub)}
+.ent .del{color:var(--sub);font-size:12px;padding:3px 8px;margin:-3px -6px -3px 2px;border-radius:8px}
+.ent .del:hover,.ent .del:active{color:var(--bad);background:var(--card2)}
 .tag.ok{color:var(--ok)} .tag.warn{color:var(--warn)} .tag.bad{color:var(--bad)} .tag.rec{color:#fff;background:var(--accent)}
 .empty{text-align:center;color:var(--sub);padding:40px 10px;font-size:14px;line-height:1.8}
 mark{background:rgba(255,106,85,.35);color:inherit;border-radius:3px}
@@ -347,6 +349,8 @@ const DB = (() => {
 const AUTH_KEY = 'cike-auth', SRV_KEY = 'cike-server', OPT_KEY = 'cike-opt';
 let A = loadJ(AUTH_KEY, null);                                  // {token, user, server}
 const OPT = Object.assign({auto:true, awake:true, seg:10}, loadJ(OPT_KEY, {}));
+const MIN_SEC = 5;                                              // 短于 5 秒的录音直接丢弃：不保存、不上传、不转录
+const UPLOAD_DELAY = (OPT.delay == null ? 120 : OPT.delay) * 1000;   // 录完 2 分钟后才上传（这段时间里可以删掉）
 const E = new Map();      // 文字记录 id → entry
 const SUM = new Map();    // 周摘要
 const RECS = new Map();   // 本机录音 id → rec（含 blob）
@@ -441,7 +445,7 @@ function stopRec(why){
   meterStop(); wake(); renderRec();
 }
 function toggleRec(){
-  if(R.state === 'rec'){ stopRec('user'); toast('已停止，正在上传转录'); }
+  if(R.state === 'rec'){ stopRec('user'); toast('已停止，2 分钟后上传转录'); }
   else { if(R.ctx && R.ctx.state === 'suspended') R.ctx.resume(); startRec(); }
 }
 /* 把分片拼成完整录音，放进上传队列 */
@@ -452,13 +456,14 @@ async function finalize(id, end){
   const lastAt = chunks.length ? chunks[chunks.length - 1].at : meta.t;
   const dur = ((end || lastAt) - meta.t) / 1000;
   const blob = new Blob(chunks.map(c => c.blob), {type:meta.mime.split(';')[0]});
-  if(!chunks.length || dur < 1.5 || blob.size < 2000){
+  if(!chunks.length || dur < MIN_SEC || blob.size < 2000){
     await DB.del('recs', id); await DB.delChunks(id); RECS.delete(id); renderLists(); return;
   }
-  const rec = Object.assign({}, meta, {status:'pending', blob, size:blob.size, dur, tries:0});
+  const rec = Object.assign({}, meta, {status:'pending', blob, size:blob.size, dur, tries:0, readyAt:Date.now() + UPLOAD_DELAY});
   await DB.put('recs', rec); await DB.delChunks(id);
+  if(!RECS.has(id)){ await DB.del('recs', id); return; }   // 拼好之前被删了
   RECS.set(id, rec); renderLists(); renderStore();
-  kickUpload();
+  setTimeout(kickUpload, UPLOAD_DELAY + 500);
 }
 /* 上次 App 被关掉时还没拼好的录音 */
 async function recover(){
@@ -528,14 +533,14 @@ async function kickUpload(){
   upBusy = true;
   try{
     for(;;){
-      const list = [...RECS.values()].filter(r => r.status === 'pending' && r.blob && (r.nextTry || 0) <= Date.now()).sort((a, b) => a.t - b.t);
+      const list = [...RECS.values()].filter(r => r.status === 'pending' && r.blob && (r.nextTry || 0) <= Date.now() && (r.readyAt || 0) <= Date.now()).sort((a, b) => a.t - b.t);
       if(!list.length || !A) break;
       const r = list[0];
       upCur = r.id; renderLists();
       try{
         const data = await blobB64(r.blob);
         const res = await api('upload', {token:A.token, id:r.id, t:r.t, dur:Math.round(r.dur), mime:r.mime, device:r.device, data});
-        if(res.deleted || !res.entry){ await DB.del('recs', r.id); RECS.delete(r.id); }
+        if(res.deleted || !res.entry || !RECS.has(r.id)){ await DB.del('recs', r.id); RECS.delete(r.id); }   // 上传途中被删了
         else {
           r.status = 'uploaded'; r.driveId = res.entry.audio && res.entry.audio.fileId; r.err = '';
           await DB.put('recs', r);
@@ -552,7 +557,9 @@ async function kickUpload(){
     }
   }finally{ upBusy = false; upCur = null; renderLists(); renderStore(); }
 }
-function retryUploads(){ RECS.forEach(r => { if(r.status === 'pending') r.nextTry = 0; }); kickUpload(); pull(); toast('正在上传'); }
+function retryUploads(){ RECS.forEach(r => { if(r.status === 'pending'){ r.nextTry = 0; r.readyAt = 0; } }); kickUpload(); pull(); toast('正在上传'); }
+// 等待上传的倒计时
+setInterval(() => { if([...RECS.values()].some(r => r.status === 'pending' && r.readyAt > Date.now())) renderLists(); }, 10000);
 setInterval(kickUpload, 30000);
 window.addEventListener('online', () => { retryUploads(); flushOutbox(); });
 
@@ -666,6 +673,7 @@ function statusOf(x){
     if(r.status === 'recording') return ['<span class="tag rec">● 录音中</span>', '正在录音…'];
     if(upCur === x.id) return ['<span class="tag warn">上传转录中</span>', '正在上传并转成文字…'];
     if(r.err) return ['<span class="tag bad">等待重试</span>', '上传失败：' + esc(r.err) + '（会自动重试）'];
+    if(r.readyAt > Date.now()){ const s = Math.ceil((r.readyAt - Date.now()) / 1000); return ['<span class="tag">' + (s > 60 ? Math.ceil(s / 60) + ' 分钟' : s + ' 秒') + '后上传</span>', '录音先存在本机，' + (s > 60 ? '约 ' + Math.ceil(s / 60) + ' 分钟' : s + ' 秒') + '后上传并转文字；不想要可以直接删除']; }
     return ['<span class="tag">等待上传</span>', navigator.onLine ? '排队中…' : '离线，联网后自动上传'];
   }
   if(x.status === 'ok') return ['', ''];
@@ -683,7 +691,7 @@ function entHtml(x, q){
   const [tag, msg] = statusOf(x);
   const end = x.t + (x.dur || 0) * 1000;
   const txt = x.status === 'ok' ? `<div class="txt">${hl(x.text, q)}</div>` : `<div class="txt dim">${msg}</div>`;
-  return `<div class="ent" onclick="openEnt('${x.id}')"><div class="meta"><b>${hm(x.t)}${x.dur ? '–' + hm(end) : ''}</b><span>${x.dur ? fmtDur(x.dur) : ''}</span><span>${esc(x.device || '')}</span><span class="grow"></span>${x.star ? '⭐' : ''}${tag}</div>${txt}</div>`;
+  return `<div class="ent" onclick="openEnt('${x.id}')"><div class="meta"><b>${hm(x.t)}${x.dur ? '–' + hm(end) : ''}</b><span>${x.dur ? fmtDur(x.dur) : ''}</span><span>${esc(x.device || '')}</span><span class="grow"></span>${x.star ? '⭐' : ''}${tag}${x.local && x.local.status === 'recording' ? '' : `<button class="del" onclick="delEnt('${x.id}', event)">删除</button>`}</div>${txt}</div>`;
 }
 function renderToday(){
   const today = dkey(Date.now());
@@ -744,7 +752,7 @@ function renderEnt(first){
   } else {
     body += `<div class="muted" style="line-height:1.7">${msg}</div><div class="row" style="margin-top:14px">
       ${r && r.status === 'pending' ? `<button class="btn btn-sm" onclick="retryUploads()">立即上传</button>` : ''}<span class="grow"></span>
-      ${r && r.status === 'pending' ? `<button class="btn btn-sm btn-danger" onclick="delEnt('${x.id}')">删除</button>` : ''}</div>`;
+      ${r && r.status !== 'recording' ? `<button class="btn btn-sm btn-danger" onclick="delEnt('${x.id}')">删除</button>` : ''}</div>`;
   }
   $('entBody').innerHTML = body;
 }
@@ -755,12 +763,16 @@ async function saveEnt(){
   await queueOp({type:'update', id:openId, text});
   closeSheet('mEnt'); toast('已保存');
 }
-async function delEnt(id){
-  if(!confirm('删除这条记录？（已备份到 Google Drive 的录音不会被删）')) return;
+/* 删除：文字 + 本机录音 + Google Drive 里的录音备份一起删，不管有没有上传 */
+async function delEnt(id, ev){
+  if(ev) ev.stopPropagation();
   const r = RECS.get(id);
-  if(r && r.status !== 'recording'){ await DB.del('recs', id); RECS.delete(id); }
-  if(E.has(id) || (r && r.status === 'uploaded')) await queueOp({type:'delete', id});
-  closeSheet('mEnt'); renderLists(); renderStore(); toast('已删除');
+  if(r && r.status === 'recording'){ toast('正在录的这段不能删，先停止录音'); return; }
+  if(!confirm('删除这一段？文字和录音（包括 Google Drive 里的备份）都会删除。')) return;
+  if(r){ RECS.delete(id); await DB.del('recs', id); }
+  await queueOp({type:'delete', id});      // 没上传过的也发给服务器：万一正在上传，服务器会把它一起删掉
+  if(openId === id) closeSheet('mEnt');
+  renderLists(); renderStore(); toast('已删除');
 }
 async function retryEnt(id){
   toast('正在重新转录…', 4000);

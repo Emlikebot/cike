@@ -18,7 +18,7 @@
  * 数据位置：你 Google Drive 的「此刻云端」文件夹，每个账号一个子文件夹：
  *   entries.json   全部转录文字
  *   summaries.json 每周摘要
- *   录音/YYYY-MM/  录音文件备份（App 里的录音每周清理，这里永久保留）
+ *   录音/YYYY-MM/  录音文件备份（App 本机的录音每周清理，这里一直保留；在 App 里删除某一段时，这里的录音也会一起删到回收站）
  * 账号、密码（加盐哈希）、邀请码、OpenRouter Key 存在本脚本的「脚本属性」里。
  */
 const SETUP_CODE = '改成你的管理员初始邀请码';
@@ -129,7 +129,9 @@ const API = {
     }
     const entry = { id: id, t: t, dur: dur, device: String(b.device || '').slice(0, 30), audio: audio, text: '', status: 'pending', err: '' };
     transcribeInto_(entry, b64, mime);
-    return { entry: saveEntry_(u.name, entry) };
+    const saved = saveEntry_(u.name, entry);
+    if (!saved) { trashAudio_(audio); return { entry: null, deleted: true }; }   // 转录途中用户删掉了这一段
+    return { entry: saved };
   },
 
   /* 转录失败后重试：从 Drive 里的备份重新转录 */
@@ -141,7 +143,9 @@ const API = {
     if (!e.audio || !e.audio.fileId) fail_('这条记录没有录音备份');
     const blob = DriveApp.getFileById(e.audio.fileId).getBlob();
     transcribeInto_(e, Utilities.base64Encode(blob.getBytes()), e.audio.mime || blob.getContentType());
-    return { entry: saveEntry_(u.name, e) };
+    const saved = saveEntry_(u.name, e);
+    if (!saved) fail_('这条记录已被删除');
+    return { entry: saved };
   },
 
   /* 增量拉取：since 之后有变化的文字、摘要和删除记录 */
@@ -181,8 +185,9 @@ const API = {
     const u = auth_(b.token), id = cleanId_(b.id);
     return withLock_(function () {
       const E = readJ_(u.name, 'entries.json', { entries: [], deleted: {} });
+      E.entries.filter(function (x) { return x.id === id; }).forEach(function (x) { trashAudio_(x.audio); });   // 文字和 Drive 里的录音一起删
       E.entries = E.entries.filter(function (x) { return x.id !== id; });
-      E.deleted[id] = Date.now();   // 录音备份仍保留在 Drive 里
+      E.deleted[id] = Date.now();   // 还没上传完的，之后上传到这里也会被丢掉
       writeJ_(u.name, 'entries.json', E);
       return {};
     });
@@ -402,6 +407,10 @@ function triggerInfo_() {
 }
 
 /* ---------------- 记录存储 ---------------- */
+function trashAudio_(audio) {
+  if (!audio || !audio.fileId) return;
+  try { DriveApp.getFileById(audio.fileId).setTrashed(true); } catch (e) {}
+}
 function findEntry_(name, id) {
   const E = readJ_(name, 'entries.json', { entries: [], deleted: {} });
   if (E.deleted[id]) return { deleted: true };

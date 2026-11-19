@@ -39,8 +39,8 @@ const entries = p => p.evaluate(() => [...E.values()].map(e => ({ id: e.id, stat
 const recs = p => p.evaluate(() => [...RECS.values()].map(r => ({ id: r.id, status: r.status, size: r.size, t: r.t, driveId: r.driveId })));
 
 // ---------- 电脑：注册管理员 ----------
-const pc = await device('PC', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140 Safari/537.36', { seg: 0.1 });
-ok(await pc.isVisible('#auth'), '未登录时显示登录页');
+const pc = await device('PC', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140 Safari/537.36', { seg: 0.1, delay: 0 });
+ok(await pc.waitForSelector('#auth.show', { timeout: 4000 }).then(() => true, () => false), '未登录时显示登录页');
 await pc.click('#tabReg');
 await pc.fill('#aUser', '小明'); await pc.fill('#aPass', 'secret12'); await pc.fill('#aInv', 'WRONG');
 await pc.click('#aBtn'); await sleep(300);
@@ -109,14 +109,14 @@ const inv = await pc.evaluate(async () => (await api('invite.create', { token: A
 ok(/^[A-Z2-9]{8}$/.test(inv), '生成邀请码 ' + inv);
 
 // ---------- iPhone：用邀请码注册另一个账号？不，先用同一账号登录测同步 ----------
-const ph = await device('iPhone', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1', { seg: 10 });
+const ph = await device('iPhone', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1', { seg: 10, delay: 0 });
 await ph.fill('#aUser', '小明'); await ph.fill('#aPass', 'secret12'); await ph.click('#aBtn');
 await ph.waitForSelector('#auth', { state: 'hidden' }); await sleep(1500);
 const phE = await entries(ph);
 ok(phE.length === nAfterStop, `第二台设备登录后同步到全部 ${phE.length} 段文字`);
 ok(phE.find(e => e.id === eid).text.startsWith('改过的文字'), '编辑过的文字也同步过来了');
 ok(await ph.evaluate(() => R.state) === 'rec', 'iPhone 打开自动录音');
-await sleep(4000);
+await sleep(6500);
 // 模拟切到后台
 await ph.evaluate(() => { Object.defineProperty(document, 'hidden', { get: () => true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
 await sleep(1500);
@@ -140,7 +140,7 @@ ok((await entries(pc)).length === (await entries(ph)).length, '三端文字数�
 // ---------- 离线：录音先存本机，联网后补传 ----------
 const ctxPh = ph.context();
 await ctxPh.setOffline(true);
-await ph.evaluate(() => startRec()); await sleep(4000);
+await ph.evaluate(() => startRec()); await sleep(6500);
 await ph.evaluate(() => stopRec('test')); await sleep(1500);
 let pend = (await recs(ph)).filter(r => r.status === 'pending').length;
 ok(pend === 1, '离线时录音留在本机等待上传');
@@ -155,6 +155,49 @@ const beforeReload = (await entries(ph)).length;
 await ph.reload(); await sleep(4000);
 ok((await entries(ph)).length === beforeReload + 1, '录音中途 App 被关掉，重新打开后把已录部分补传：' + ((await entries(ph)).length - beforeReload));
 await ph.evaluate(() => stopRec('test')); await sleep(2000);
+
+// ---------- 短于 5 秒的不保存 ----------
+const nShort = (await recs(ph)).length, upShort = OR.stt.length;
+await ph.evaluate(() => startRec()); await sleep(3000);
+await ph.evaluate(() => stopRec('test')); await sleep(2000);
+ok((await recs(ph)).length === nShort && OR.stt.length === upShort, '短于 5 秒的录音：不保存、不上传、不转录');
+
+// ---------- 删除：文字 + 本机录音 + Drive 备份一起删 ----------
+const st = async () => (await (await fetch('http://127.0.0.1:8787/__state')).json());
+const filesBefore = (await st()).files.length;
+const delId = (await entries(ph)).find(e => e.audio).id;
+ph.once('dialog', d => d.accept());
+await ph.click(`#todayList .ent:has(button.del[onclick*="${delId}"]) button.del`); await sleep(1200);
+ok(!(await entries(ph)).find(e => e.id === delId) && !(await recs(ph)).find(r => r.id === delId), '首页「删除」：文字和本机录音都删了');
+ok((await st()).files.length === filesBefore - 1, 'Google Drive 里对应的录音备份也删了（移到回收站）');
+await pc.evaluate(() => pull()); await sleep(600);
+ok(!(await entries(pc)).find(e => e.id === delId), '其他设备上也删了');
+// 转录途中被删：服务器丢掉这段并删掉刚存的录音
+const orig = GAS.transcribeInto_;
+GAS.transcribeInto_ = function (e, b64, mime) { GAS.API['entry.delete']({ token: GAS.__tok, id: e.id }); return orig(e, b64, mime); };
+GAS.__tok = await pc.evaluate(() => A.token);
+const f0 = (await st()).files.length;
+const race = await pc.evaluate(async () => api('upload', { token: A.token, id: 'race12345', t: Date.now(), dur: 6, mime: 'audio/webm', data: btoa('x'.repeat(5000)) }));
+GAS.transcribeInto_ = orig;
+ok(race.deleted && (await st()).files.length === f0, '上传转录途中被删：服务器不保存文字，刚存的录音也删掉');
+
+// ---------- 录完 2 分钟后才上传（测试里设成 4 秒） ----------
+const dl = await device('Delay', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140 Safari/537.36', { seg: 10, delay: 4, auto: false });
+await dl.fill('#aUser', '小明'); await dl.fill('#aPass', 'secret12'); await dl.click('#aBtn');
+await dl.waitForSelector('#auth', { state: 'hidden' }); await sleep(800);
+let sttN = OR.stt.length;
+await dl.evaluate(() => startRec()); await sleep(6500); await dl.evaluate(() => stopRec('test')); await sleep(1200);
+ok((await recs(dl)).filter(r => r.status === 'pending').length === 1 && OR.stt.length === sttN, '刚录完：先存在本机，没有马上上传');
+ok((await dl.textContent('#todayList')).includes('秒后上传'), '列表显示「X 秒后上传」：' + (await dl.textContent('#todayList .tag')));
+await sleep(4500);
+ok((await recs(dl)).filter(r => r.status === 'uploaded').length === 1 && OR.stt.length === sttN + 1, '等待时间到了自动上传转录');
+// 等待期间删除：完全不上传
+sttN = OR.stt.length; const f1 = (await st()).files.length;
+await dl.evaluate(() => startRec()); await sleep(6500); await dl.evaluate(() => stopRec('test')); await sleep(1200);
+const pid = (await recs(dl)).find(r => r.status === 'pending').id;
+await dl.evaluate(id => delEnt(id), pid); await sleep(5000);
+ok(OR.stt.length === sttN && (await st()).files.length === f1 && !(await recs(dl)).find(r => r.id === pid), '等待上传时删掉：不上传、不转录、Drive 里也没有');
+await dl.screenshot({ path: path.join(out, '8-delay.png') });
 
 // ---------- 周摘要 ----------
 await pc.click('.tabs button[data-p=sum]');
