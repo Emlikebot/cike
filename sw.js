@@ -1,5 +1,5 @@
 // 离线缓存：修改文件后请递增版本号
-const CACHE = 'cike-v1';
+const CACHE = 'cike-v2';
 const ASSETS = [
   './',
   './index.html',

@@ -274,7 +274,7 @@ audio{width:100%;margin:8px 0 4px}
 const APP_BUILD = 0;              // 安卓构建号（CI 打包时自动写入）
 const REPO = 'Emlikebot/cike';
 const SITE = 'https://emlikebot.github.io/cike/';
-const DEFAULT_SERVER = '';        // 部署好服务器后把网页应用网址填在这里，朋友打开就能直接注册登录
+const DEFAULT_SERVER = 'https://script.google.com/macros/s/AKfycbwv9HhwGmz_R-W2rWZ7pFl5VwPmCl9Mc3qVNUfjl1FRERIjLZKi8MvlwxGrTAPHiUZK/exec';        // 部署好服务器后把网页应用网址填在这里，朋友打开就能直接注册登录
 const isNative = () => !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const isMobile = isNative() || isIOS || /android/i.test(navigator.userAgent);
