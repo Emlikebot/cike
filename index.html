@@ -1,0 +1,1068 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>此刻</title>
+<meta name="description" content="此刻：打开就录音，自动转成文字，每周自动生成摘要。">
+<meta name="theme-color" content="#0f1115">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="此刻">
+<meta name="format-detection" content="telephone=no">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+:root{
+  --bg:#0f1115; --card:#181b22; --card2:#20242d; --line:#2a2f3a;
+  --text:#eef0f4; --sub:#9aa1ad; --accent:#ff6a55; --accent2:#e5533f;
+  --ok:#34d399; --warn:#fbbf24; --bad:#f87171; --blue:#60a5fa;
+  --safe-top:var(--safe-area-inset-top, env(safe-area-inset-top, 0px)); --safe-bottom:var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Microsoft YaHei","Helvetica Neue",sans-serif;
+  -webkit-font-smoothing:antialiased;overscroll-behavior:none}
+body{-webkit-user-select:none;user-select:none}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+input,textarea,select{font:inherit;color:var(--text);-webkit-user-select:text;user-select:text}
+#app{min-height:100%;padding:calc(var(--safe-top) + 12px) 16px calc(var(--safe-bottom) + 92px);max-width:620px;margin:0 auto}
+.page{display:none;animation:fade .25s ease}
+.page.active{display:block}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+h1{font-size:28px;margin:6px 2px 14px;font-weight:700;letter-spacing:1px}
+h2{font-size:17px;margin:0 0 12px;font-weight:600}
+.card{background:var(--card);border-radius:18px;padding:18px;margin-bottom:14px;border:1px solid var(--line)}
+.muted{color:var(--sub);font-size:13px}
+.small{font-size:12px}
+.row{display:flex;align-items:center;gap:10px}
+.between{justify-content:space-between}
+.wrap{flex-wrap:wrap}
+.grow{flex:1;min-width:0}
+.sec{font-size:13px;color:var(--sub);margin:18px 4px 8px;font-weight:600;letter-spacing:.5px}
+.head{display:flex;align-items:center;justify-content:space-between}
+.dot{font-size:18px;min-width:28px;text-align:right}
+
+/* 按钮与表单 */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:12px 18px;border-radius:14px;background:var(--card2);font-weight:600;font-size:15px;border:1px solid var(--line)}
+.btn:active{transform:scale(.97)}
+.btn-primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn-danger{color:var(--bad)}
+.btn-sm{padding:8px 12px;font-size:13px;border-radius:11px}
+.btn-block{width:100%}
+.btn[disabled]{opacity:.5}
+.field{margin-bottom:12px}
+.field label{display:block;font-size:13px;color:var(--sub);margin:0 2px 6px}
+.input{width:100%;padding:12px 14px;border-radius:12px;background:var(--card2);border:1px solid var(--line);outline:none;font-size:16px}
+.input:focus{border-color:var(--accent)}
+textarea.input{min-height:180px;resize:vertical;line-height:1.6}
+.switch{position:relative;width:50px;height:30px;flex:none}
+.switch input{display:none}
+.switch span{position:absolute;inset:0;background:var(--line);border-radius:30px;transition:.2s}
+.switch span::after{content:'';position:absolute;width:24px;height:24px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s}
+.switch input:checked+span{background:var(--accent)}
+.switch input:checked+span::after{left:23px}
+.set{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.set:first-of-type{border-top:0;padding-top:0}
+.set .t{font-size:15px}
+.set .d{font-size:12px;color:var(--sub);margin-top:3px;line-height:1.5}
+select.input{appearance:none;-webkit-appearance:none;padding-right:30px;background-image:linear-gradient(45deg,transparent 50%,var(--sub) 50%),linear-gradient(135deg,var(--sub) 50%,transparent 50%);background-position:calc(100% - 16px) 50%,calc(100% - 11px) 50%;background-size:5px 5px;background-repeat:no-repeat}
+select.input.mini{width:auto;padding:8px 30px 8px 12px;font-size:14px}
+
+/* 录音 */
+.rec{display:flex;flex-direction:column;align-items:center;padding:26px 18px 22px}
+.orb{position:relative;width:210px;height:210px;display:flex;align-items:center;justify-content:center;margin:6px 0 18px;cursor:pointer}
+.orb .ring{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle,rgba(255,106,85,.28),rgba(255,106,85,0) 68%);transform:scale(calc(.72 + var(--lv,0) * .5));transition:transform .08s linear;opacity:0}
+.orb .ring2{position:absolute;inset:14px;border-radius:50%;border:2px solid rgba(255,106,85,.25)}
+.orb .core{position:relative;width:132px;height:132px;border-radius:50%;background:var(--card2);border:1px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;transition:.25s}
+.orb .core .ic{width:26px;height:26px;border-radius:50%;background:var(--sub);transition:.25s}
+.orb .core .lb{font-size:13px;color:var(--sub);margin-top:10px}
+.orb.on .ring{opacity:1}
+.orb.on .core{background:var(--accent);border-color:var(--accent)}
+.orb.on .core .ic{background:#fff;border-radius:6px;width:24px;height:24px}
+.orb.on .core .lb{color:#fff}
+.orb.on .ring2{animation:pulse 2.2s ease-out infinite}
+@keyframes pulse{0%{transform:scale(.85);opacity:.9}100%{transform:scale(1.18);opacity:0}}
+.clock{font-size:40px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:1px}
+.rstat{margin-top:6px;text-align:center;line-height:1.6}
+
+/* 记录列表 */
+.day{font-size:13px;color:var(--sub);margin:20px 4px 8px;font-weight:600;display:flex;justify-content:space-between}
+.ent{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin-bottom:10px;cursor:pointer}
+.ent:active{transform:scale(.99)}
+.ent .meta{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--sub);margin-bottom:6px}
+.ent .meta b{color:var(--text);font-size:14px;font-variant-numeric:tabular-nums}
+.ent .txt{font-size:15px;line-height:1.65;white-space:pre-wrap;word-break:break-word;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+.ent .txt.dim{color:var(--sub);font-size:14px}
+.tag{display:inline-block;padding:2px 8px;border-radius:8px;font-size:11px;background:var(--card2);color:var(--sub)}
+.tag.ok{color:var(--ok)} .tag.warn{color:var(--warn)} .tag.bad{color:var(--bad)} .tag.rec{color:#fff;background:var(--accent)}
+.empty{text-align:center;color:var(--sub);padding:40px 10px;font-size:14px;line-height:1.8}
+mark{background:rgba(255,106,85,.35);color:inherit;border-radius:3px}
+
+/* 摘要 */
+.md{font-size:15px;line-height:1.75;word-break:break-word;-webkit-user-select:text;user-select:text}
+.md h2{font-size:16px;margin:16px 0 6px;color:var(--accent)}
+.md h3{font-size:15px;margin:12px 0 4px}
+.md ul{margin:4px 0;padding-left:20px}
+.md li{margin:2px 0}
+.md p{margin:6px 0}
+.md hr{border:0;border-top:1px solid var(--line);margin:12px 0}
+.sum .md{max-height:220px;overflow:hidden;position:relative}
+.sum .md::after{content:'';position:absolute;left:0;right:0;bottom:0;height:60px;background:linear-gradient(transparent,var(--card))}
+.sum.open .md{max-height:none}
+.sum.open .md::after{display:none}
+
+/* 底部导航 */
+.tabs{position:fixed;left:0;right:0;bottom:0;background:rgba(15,17,21,.92);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);display:flex;justify-content:center;padding:8px 0 calc(var(--safe-bottom) + 8px);z-index:20}
+.tabs .in{display:flex;width:100%;max-width:620px}
+.tabs button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;color:var(--sub);padding:4px 0}
+.tabs button .i{font-size:21px;line-height:1}
+.tabs button.on{color:var(--accent)}
+.tabs .recdot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--accent);margin-left:3px;vertical-align:middle;animation:blink 1.2s infinite}
+@keyframes blink{50%{opacity:.2}}
+
+/* 弹窗 */
+.mask{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:flex-end;justify-content:center;z-index:40}
+.mask.show{display:flex;animation:fade .2s}
+.sheet{background:var(--card);width:100%;max-width:620px;max-height:88vh;overflow:auto;border-radius:22px 22px 0 0;padding:20px 18px calc(var(--safe-bottom) + 20px);border:1px solid var(--line);border-bottom:0}
+.sheet .bar{width:40px;height:5px;border-radius:5px;background:var(--line);margin:-6px auto 14px}
+@media (min-width:700px){ .mask{align-items:center} .sheet{border-radius:22px;border-bottom:1px solid var(--line);max-height:80vh} }
+.toast{position:fixed;left:50%;bottom:calc(var(--safe-bottom) + 96px);transform:translateX(-50%);background:#2b303b;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;z-index:60;opacity:0;pointer-events:none;transition:.25s;max-width:86%;text-align:center}
+.toast.show{opacity:1}
+
+/* 登录 */
+#auth{position:fixed;inset:0;background:var(--bg);z-index:50;display:none;overflow:auto}
+#auth.show{display:block}
+#auth .box{max-width:400px;margin:0 auto;padding:calc(var(--safe-top) + 50px) 22px 40px}
+.logo{width:84px;height:84px;border-radius:22px;display:block;margin:0 auto 14px}
+.seg{display:flex;background:var(--card2);border-radius:12px;padding:4px;margin:20px 0 16px}
+.seg button{flex:1;padding:10px;border-radius:9px;color:var(--sub);font-weight:600}
+.seg button.on{background:var(--card);color:var(--text)}
+.err{color:var(--bad);font-size:13px;min-height:18px;margin:4px 2px 10px}
+.list .li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line);font-size:14px}
+.list .li:first-child{border-top:0}
+code{background:var(--card2);padding:1px 6px;border-radius:6px;font-size:13px}
+.guide{font-size:14px;line-height:1.8}
+.guide ol{padding-left:20px;margin:6px 0}
+audio{width:100%;margin:8px 0 4px}
+</style>
+</head>
+<body>
+<!--NATIVE_SCRIPTS-->
+<div id="app">
+  <!-- 此刻 -->
+  <section class="page active" id="p-now">
+    <div class="head"><h1>此刻</h1><span class="dot" id="syncDot"></span></div>
+    <div class="card rec">
+      <div class="orb" id="orb" onclick="toggleRec()">
+        <div class="ring"></div><div class="ring2"></div>
+        <div class="core"><div class="ic"></div><div class="lb" id="orbLb">开始录音</div></div>
+      </div>
+      <div class="clock" id="clock">00:00</div>
+      <div class="rstat muted" id="rstat">准备中…</div>
+    </div>
+    <div id="notice"></div>
+    <div class="sec">今天</div>
+    <div id="todayList"></div>
+  </section>
+
+  <!-- 记录 -->
+  <section class="page" id="p-list">
+    <div class="head"><h1>记录</h1><span class="muted" id="listCount"></span></div>
+    <input class="input" id="q" placeholder="🔍 搜索文字" oninput="renderList()">
+    <div id="allList"></div>
+  </section>
+
+  <!-- 摘要 -->
+  <section class="page" id="p-sum">
+    <div class="head"><h1>周摘要</h1></div>
+    <div class="card">
+      <div class="muted" style="line-height:1.7" id="sumInfo">每周日晚上自动把这一周的文字生成一份摘要。</div>
+      <div class="row wrap" style="margin-top:12px">
+        <button class="btn btn-sm" onclick="runSummary(0)">现在生成本周摘要</button>
+        <button class="btn btn-sm" onclick="runSummary(1)">补生成上周摘要</button>
+      </div>
+    </div>
+    <div id="sumList"></div>
+  </section>
+
+  <!-- 我的 -->
+  <section class="page" id="p-me">
+    <div class="head"><h1>我的</h1></div>
+    <div class="card" id="accCard"></div>
+    <div class="card">
+      <h2>录音</h2>
+      <div class="set"><div><div class="t">打开 App 自动录音</div><div class="d">每次打开或切回 App 时自动开始</div></div>
+        <label class="switch"><input type="checkbox" id="setAuto" onchange="setOpt('auto', this.checked)"><span></span></label></div>
+      <div class="set"><div><div class="t">录音时保持亮屏</div><div class="d">手机锁屏或切到后台后录音会停止，保持亮屏能录得更久</div></div>
+        <label class="switch"><input type="checkbox" id="setAwake" onchange="setOpt('awake', this.checked)"><span></span></label></div>
+      <div class="set"><div><div class="t">自动分段</div><div class="d">长时间录音每隔一段自动保存、上传、转录</div></div>
+        <select class="input mini" id="setSeg" onchange="setOpt('seg', Number(this.value))">
+          <option value="5">5 分钟</option><option value="10">10 分钟</option><option value="15">15 分钟</option></select></div>
+    </div>
+    <div class="card">
+      <h2>本机录音</h2>
+      <div class="muted" id="storeInfo" style="line-height:1.7"></div>
+      <div class="row wrap" style="margin-top:12px">
+        <button class="btn btn-sm" onclick="retryUploads()">立即上传</button>
+        <button class="btn btn-sm btn-danger" onclick="cleanAll()">清理全部已备份的录音</button>
+      </div>
+    </div>
+    <div id="adminBox"></div>
+    <div class="card">
+      <h2>安装到各设备</h2>
+      <div class="guide muted">
+        <b style="color:var(--text)">iPhone</b>：用 Safari 打开 <span id="siteUrl"></span> → 分享 → 添加到主屏幕。<br>
+        <b style="color:var(--text)">Windows</b>：用 Edge 或 Chrome 打开同一网址 → 地址栏右侧「安装此刻」。想开机就录，可在 <code>edge://apps</code> 里勾选「登录时启动」。<br>
+        <b style="color:var(--text)">安卓</b>：下载安装 APK（见 README），也可以用 Chrome 打开网址 → 添加到主屏幕。
+      </div>
+    </div>
+    <div class="muted small" id="meFoot" style="text-align:center;margin:10px 0 20px;line-height:1.7"></div>
+  </section>
+</div>
+
+<nav class="tabs"><div class="in">
+  <button class="on" data-p="now" onclick="go('now')"><span class="i">◉</span><span>此刻<span id="tabRec"></span></span></button>
+  <button data-p="list" onclick="go('list')"><span class="i">☰</span>记录</button>
+  <button data-p="sum" onclick="go('sum')"><span class="i">✦</span>摘要</button>
+  <button data-p="me" onclick="go('me')"><span class="i">◎</span>我的</button>
+</div></nav>
+
+<!-- 登录 / 注册 -->
+<div id="auth">
+  <div class="box">
+    <img class="logo" src="icons/icon-192.png" alt="">
+    <div style="text-align:center;font-size:26px;font-weight:700;letter-spacing:2px">此刻</div>
+    <div class="muted" style="text-align:center;margin-top:6px">打开就录，自动成文</div>
+    <div class="seg"><button class="on" id="tabLogin" onclick="authMode('login')">登录</button><button id="tabReg" onclick="authMode('register')">注册</button></div>
+    <div class="field"><label>用户名</label><input class="input" id="aUser" autocomplete="username" autocapitalize="off"></div>
+    <div class="field"><label>密码</label><input class="input" id="aPass" type="password" autocomplete="current-password"></div>
+    <div class="field" id="invField" style="display:none"><label>邀请码</label><input class="input" id="aInv" autocapitalize="characters" placeholder="向管理员要一个邀请码"></div>
+    <div class="err" id="aErr"></div>
+    <button class="btn btn-primary btn-block" id="aBtn" onclick="doAuth()">登录</button>
+    <div style="text-align:center;margin-top:22px"><button class="muted" onclick="openServer()">⚙︎ 服务器设置</button></div>
+  </div>
+</div>
+
+<!-- 详情 -->
+<div class="mask" id="mEnt" onclick="if(event.target===this)closeSheet(this)">
+  <div class="sheet"><div class="bar"></div><div id="entBody"></div></div>
+</div>
+<!-- 服务器设置 -->
+<div class="mask" id="mSrv" onclick="if(event.target===this)closeSheet(this)">
+  <div class="sheet"><div class="bar"></div>
+    <h2>服务器设置</h2>
+    <div class="field"><label>服务器网址（Apps Script 网页应用，…/exec 结尾）</label><input class="input" id="srvUrl" placeholder="https://script.google.com/macros/s/…/exec" autocapitalize="off"></div>
+    <div class="err" id="srvErr"></div>
+    <div class="row"><button class="btn btn-primary grow" onclick="saveServer()">保存并测试</button><button class="btn" onclick="closeSheet('mSrv')">取消</button></div>
+    <div style="margin-top:18px"><button class="muted" onclick="showSetup()">管理员：怎么搭建服务器？</button></div>
+  </div>
+</div>
+<!-- 通用信息 -->
+<div class="mask" id="mInfo" onclick="if(event.target===this)closeSheet(this)">
+  <div class="sheet"><div class="bar"></div><h2 id="infoTitle"></h2><div id="infoBody" class="guide"></div>
+    <div class="row" style="margin-top:16px"><button class="btn btn-primary grow" id="infoCopy" onclick="copyText(infoCopy)">复制</button><button class="btn grow" onclick="closeSheet('mInfo')">关闭</button></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+/* ========== 基础 ========== */
+const APP_BUILD = 0;              // 安卓构建号（CI 打包时自动写入）
+const REPO = 'Emlikebot/cike';
+const SITE = 'https://emlikebot.github.io/cike/';
+const DEFAULT_SERVER = '';        // 部署好服务器后把网页应用网址填在这里，朋友打开就能直接注册登录
+const isNative = () => !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isMobile = isNative() || isIOS || /android/i.test(navigator.userAgent);
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad = n => String(n).padStart(2, '0');
+const hm = t => { const d = new Date(t); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+const WD = ['周日','周一','周二','周三','周四','周五','周六'];
+const dkey = t => { const d = new Date(t); return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()); };
+const dlabel = t => { const d = new Date(t), today = dkey(Date.now()), y = dkey(Date.now() - 86400000), k = dkey(t);
+  const base = (d.getMonth()+1) + '月' + d.getDate() + '日 ' + WD[d.getDay()];
+  return k === today ? '今天 · ' + base : k === y ? '昨天 · ' + base : (d.getFullYear() !== new Date().getFullYear() ? d.getFullYear() + '年' : '') + base; };
+const fmtDur = s => { s = Math.round(s || 0); if(s < 60) return s + ' 秒'; const m = Math.floor(s / 60); return m < 60 ? m + ' 分' + (s % 60 ? ' ' + (s % 60) + ' 秒' : '') : Math.floor(m / 60) + ' 小时 ' + (m % 60) + ' 分'; };
+const clockFmt = ms => { const s = Math.max(0, Math.floor(ms / 1000)); const h = Math.floor(s / 3600); return (h ? h + ':' : '') + pad(Math.floor(s / 60) % 60) + ':' + pad(s % 60); };
+const fmtSize = b => b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+function weekStart(t){ const x = new Date(t == null ? Date.now() : t); x.setHours(0,0,0,0); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return x.getTime(); }
+function toast(m, ms){ const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), ms || 2200); }
+function openSheet(id){ $(id).classList.add('show'); }
+function closeSheet(el){ (typeof el === 'string' ? $(el) : el).classList.remove('show'); }
+function deviceName(){
+  if(isNative()) return '安卓 App';
+  if(isIOS) return 'iPhone';
+  if(/android/i.test(navigator.userAgent)) return '安卓浏览器';
+  if(/windows/i.test(navigator.userAgent)) return 'Windows';
+  return '电脑';
+}
+const loadJ = (k, d) => { try{ const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; }catch(e){ return d; } };
+const saveJ = (k, v) => { try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} };
+
+/* ========== 本地数据库（IndexedDB） ========== */
+const DB = (() => {
+  let p;
+  const open = () => p || (p = new Promise((res, rej) => {
+    const r = indexedDB.open('cike', 1);
+    r.onupgradeneeded = () => {
+      const d = r.result;
+      d.createObjectStore('recs', {keyPath:'id'});            // 本机录音（含音频）
+      d.createObjectStore('chunks', {keyPath:['id','seq']});  // 正在录的分片（防崩溃丢失）
+      d.createObjectStore('entries', {keyPath:'id'});         // 服务器上的文字记录（缓存）
+      d.createObjectStore('summaries', {keyPath:'id'});
+      d.createObjectStore('kv');
+    };
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  }));
+  async function tx(store, mode, fn){
+    const d = await open();
+    return new Promise((res, rej) => {
+      const t = d.transaction(store, mode), s = t.objectStore(store);
+      let out; const r = fn(s);
+      if(r && 'onsuccess' in r) r.onsuccess = () => { out = r.result; };
+      t.oncomplete = () => res(out); t.onerror = t.onabort = () => rej(t.error);
+    });
+  }
+  const range = id => IDBKeyRange.bound([id, 0], [id, Number.MAX_SAFE_INTEGER]);
+  return {
+    get: (s, k) => tx(s, 'readonly', st => st.get(k)),
+    put: (s, v, k) => tx(s, 'readwrite', st => k === undefined ? st.put(v) : st.put(v, k)),
+    del: (s, k) => tx(s, 'readwrite', st => st.delete(k)),
+    all: s => tx(s, 'readonly', st => st.getAll()),
+    clear: s => tx(s, 'readwrite', st => st.clear()),
+    putMany: (s, arr) => tx(s, 'readwrite', st => { arr.forEach(v => st.put(v)); }),
+    delMany: (s, keys) => tx(s, 'readwrite', st => { keys.forEach(k => st.delete(k)); }),
+    chunksOf: id => tx('chunks', 'readonly', st => st.getAll(range(id))),
+    delChunks: id => tx('chunks', 'readwrite', st => st.delete(range(id))),
+  };
+})();
+
+/* ========== 状态 ========== */
+const AUTH_KEY = 'cike-auth', SRV_KEY = 'cike-server', OPT_KEY = 'cike-opt';
+let A = loadJ(AUTH_KEY, null);                                  // {token, user, server}
+const OPT = Object.assign({auto:true, awake:true, seg:10}, loadJ(OPT_KEY, {}));
+const E = new Map();      // 文字记录 id → entry
+const SUM = new Map();    // 周摘要
+const RECS = new Map();   // 本机录音 id → rec（含 blob）
+let OB = [];              // 待发送的修改
+const SY = {ok:0, err:'', code:'', busy:false, ready:true};
+let curPage = 'now';
+function setOpt(k, v){ OPT[k] = v; saveJ(OPT_KEY, OPT); if(k === 'awake') wake(); if(k === 'auto' && v && R.state !== 'rec') startRec(); }
+
+/* ========== 服务器 ========== */
+const serverUrl = () => (A && A.server) || localStorage.getItem(SRV_KEY) || DEFAULT_SERVER;
+async function api(action, body, server){
+  const url = server || serverUrl();
+  if(!url) throw Object.assign(new Error('还没设置服务器地址'), {code:'noserver'});
+  let r;
+  try{ r = await fetch(url, {method:'POST', redirect:'follow', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify(Object.assign({action}, body || {}))}); }
+  catch(e){ throw Object.assign(new Error('连不上服务器，请检查网络'), {code:'net'}); }
+  let j; try{ j = await r.json(); }catch(e){ throw Object.assign(new Error(r.status >= 500 || r.status === 413 ? '服务器忙或文件太大（' + r.status + '）' : '服务器地址不对，或脚本没有部署成“任何人可访问”的网页应用'), {code:r.status >= 500 ? 'net' : 'bad'}); }
+  if(!j.ok) throw Object.assign(new Error(j.error || '未知错误'), {code:j.code || ''});
+  return j;
+}
+function sessionExpired(){
+  if(!A) return;
+  stopRec('logout');
+  A = null; saveJ(AUTH_KEY, null);
+  toast('登录已失效，请重新登录', 3000);
+  showAuth();
+}
+
+/* ========== 录音 ========== */
+const R = {state:'idle', stream:null, mr:null, cur:null, sessionStart:0, seg:0, rotT:null, ctx:null, an:null, raf:0, lock:null, err:''};
+function pickMime(){
+  if(!window.MediaRecorder || !MediaRecorder.isTypeSupported) return '';
+  for(const m of ['audio/webm;codecs=opus', 'audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/ogg;codecs=opus', 'audio/webm'])
+    if(MediaRecorder.isTypeSupported(m)) return m;
+  return '';
+}
+async function startRec(){
+  if(!A || R.state === 'rec' || R.state === 'starting') return;
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder){ R.state = 'unsupported'; renderRec(); return; }
+  R.state = 'starting'; renderRec();
+  try{
+    R.stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true, noiseSuppression:true, autoGainControl:true, channelCount:1}});
+  }catch(e){
+    R.state = (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) ? 'denied' : 'error';
+    R.err = e && e.message || String(e); renderRec(); return;
+  }
+  if(R.state !== 'starting' || (document.hidden && isMobile)){ R.stream.getTracks().forEach(t => t.stop()); R.stream = null; if(R.state === 'starting') R.state = 'idle'; renderRec(); return; }
+  R.state = 'rec'; R.sessionStart = Date.now(); R.seg = 0;
+  R.stream.getAudioTracks().forEach(t => t.addEventListener('ended', () => { if(R.state === 'rec'){ stopRec('ended'); toast('麦克风被其他应用占用，录音已停止'); } }));
+  try{ newSegment(); }catch(e){ R.state = 'error'; R.err = e.message; R.stream.getTracks().forEach(t => t.stop()); R.stream = null; renderRec(); return; }
+  meterStart(); wake(); renderRec();
+}
+function newSegment(){
+  const mime = pickMime();
+  let mr;
+  try{ mr = new MediaRecorder(R.stream, mime ? {mimeType:mime, audioBitsPerSecond:32000} : {audioBitsPerSecond:32000}); }
+  catch(e){ mr = new MediaRecorder(R.stream, mime ? {mimeType:mime} : undefined); }
+  const cur = {id:uid(), t:Date.now(), mime:(mr.mimeType || mime || 'audio/webm'), device:deviceName(), status:'recording', seq:0, chain:Promise.resolve(), end:0};
+  const meta = {id:cur.id, t:cur.t, mime:cur.mime, device:cur.device, status:'recording'};
+  RECS.set(cur.id, meta);
+  cur.chain = cur.chain.then(() => DB.put('recs', meta)).catch(() => {});
+  mr.ondataavailable = e => {
+    if(!e.data || !e.data.size) return;
+    const seq = ++cur.seq, at = Date.now();
+    cur.chain = cur.chain.then(() => DB.put('chunks', {id:cur.id, seq, at, blob:e.data})).catch(() => {});
+  };
+  mr.onstop = () => { const end = cur.end || Date.now(); cur.chain.then(() => finalize(cur.id, end)); };
+  mr.start(3000);
+  R.mr = mr; R.cur = cur; R.seg++;
+  clearTimeout(R.rotT);
+  R.rotT = setTimeout(rotate, OPT.seg * 60000);
+}
+function rotate(){
+  if(R.state !== 'rec' || !R.mr) return;
+  const old = R.mr, oc = R.cur;
+  try{ newSegment(); }catch(e){ return; }
+  oc.end = Date.now();
+  try{ old.stop(); }catch(e){}
+  renderRec();
+}
+function stopRec(why){
+  clearTimeout(R.rotT);
+  const mr = R.mr, cur = R.cur, stream = R.stream;
+  R.mr = null; R.cur = null; R.stream = null;
+  if(R.state === 'rec' || R.state === 'starting') R.state = 'idle';
+  if(mr && mr.state !== 'inactive'){
+    cur.end = Date.now();
+    mr.addEventListener('stop', () => { if(stream) stream.getTracks().forEach(t => t.stop()); }, {once:true});
+    try{ mr.requestData(); }catch(e){}
+    try{ mr.stop(); }catch(e){ if(stream) stream.getTracks().forEach(t => t.stop()); }
+  } else if(stream) stream.getTracks().forEach(t => t.stop());
+  meterStop(); wake(); renderRec();
+}
+function toggleRec(){
+  if(R.state === 'rec'){ stopRec('user'); toast('已停止，正在上传转录'); }
+  else { if(R.ctx && R.ctx.state === 'suspended') R.ctx.resume(); startRec(); }
+}
+/* 把分片拼成完整录音，放进上传队列 */
+async function finalize(id, end){
+  const meta = RECS.get(id) || await DB.get('recs', id);
+  if(!meta) return;
+  const chunks = (await DB.chunksOf(id)).sort((a, b) => a.seq - b.seq);
+  const lastAt = chunks.length ? chunks[chunks.length - 1].at : meta.t;
+  const dur = ((end || lastAt) - meta.t) / 1000;
+  const blob = new Blob(chunks.map(c => c.blob), {type:meta.mime.split(';')[0]});
+  if(!chunks.length || dur < 1.5 || blob.size < 2000){
+    await DB.del('recs', id); await DB.delChunks(id); RECS.delete(id); renderLists(); return;
+  }
+  const rec = Object.assign({}, meta, {status:'pending', blob, size:blob.size, dur, tries:0});
+  await DB.put('recs', rec); await DB.delChunks(id);
+  RECS.set(id, rec); renderLists(); renderStore();
+  kickUpload();
+}
+/* 上次 App 被关掉时还没拼好的录音 */
+async function recover(){
+  for(const r of await DB.all('recs')){
+    if(r.status === 'recording' && !(R.cur && R.cur.id === r.id)) await finalize(r.id, 0);
+  }
+}
+
+/* 音量动画 */
+function meterStart(){
+  try{
+    const AC = window.AudioContext || window.webkitAudioContext; if(!AC) return;
+    R.ctx = new AC(); const src = R.ctx.createMediaStreamSource(R.stream);
+    R.an = R.ctx.createAnalyser(); R.an.fftSize = 512; src.connect(R.an);
+    if(R.ctx.state === 'suspended') R.ctx.resume().catch(() => {});
+    const buf = new Uint8Array(R.an.fftSize), orb = $('orb');
+    let lv = 0;
+    const loop = () => {
+      if(!R.an) return;
+      R.an.getByteTimeDomainData(buf);
+      let s = 0; for(let i = 0; i < buf.length; i++){ const v = (buf[i] - 128) / 128; s += v * v; }
+      const rms = Math.sqrt(s / buf.length), target = Math.min(1, rms * 6);
+      lv = lv * .7 + target * .3; orb.style.setProperty('--lv', lv.toFixed(3));
+      R.raf = requestAnimationFrame(loop);
+    };
+    loop();
+  }catch(e){}
+}
+function meterStop(){
+  cancelAnimationFrame(R.raf); R.an = null;
+  if(R.ctx){ try{ R.ctx.close(); }catch(e){} R.ctx = null; }
+  $('orb').style.setProperty('--lv', 0);
+}
+/* 亮屏 */
+async function wake(){
+  const want = R.state === 'rec' && OPT.awake && !document.hidden;
+  try{
+    if(want && !R.lock && navigator.wakeLock){ R.lock = await navigator.wakeLock.request('screen'); R.lock.addEventListener('release', () => { R.lock = null; }); }
+    else if(!want && R.lock){ const l = R.lock; R.lock = null; await l.release(); }
+  }catch(e){ R.lock = null; }
+}
+function renderRec(){
+  const on = R.state === 'rec';
+  $('orb').classList.toggle('on', on);
+  $('orbLb').textContent = on ? '停止' : R.state === 'starting' ? '请允许麦克风' : '开始录音';
+  $('tabRec').innerHTML = on ? '<span class="recdot"></span>' : '';
+  let s;
+  if(!A) s = '登录后开始';
+  else if(on) s = `正在录音 · 第 ${R.seg} 段 · 每 ${OPT.seg} 分钟自动分段转录` + (isMobile ? '<br>锁屏或切到其他 App 会暂停，回来自动继续' : '');
+  else if(R.state === 'starting') s = '正在打开麦克风…';
+  else if(R.state === 'denied') s = '<span style="color:var(--bad)">没有麦克风权限</span><br>' + (isIOS ? '设置 → Safari → 麦克风 → 允许，然后点上面的按钮' : isNative() ? '系统设置 → 应用 → 此刻 → 权限 → 麦克风' : '点地址栏左边的图标允许麦克风');
+  else if(R.state === 'unsupported') s = '这个浏览器不支持录音，请用 Safari / Chrome / Edge';
+  else if(R.state === 'error') s = '打开麦克风失败：' + esc(R.err) + '<br>点上面的按钮重试';
+  else s = OPT.auto ? '已停止 · 点上面的按钮继续录' : '点上面的按钮开始录音';
+  $('rstat').innerHTML = s;
+  if(!on) $('clock').textContent = '00:00';
+}
+setInterval(() => { if(R.state === 'rec') $('clock').textContent = clockFmt(Date.now() - R.sessionStart); }, 500);
+
+/* ========== 上传与转录 ========== */
+let upBusy = false, upCur = null;
+function blobB64(blob){
+  return new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1] || ''); fr.onerror = () => rej(fr.error); fr.readAsDataURL(blob); });
+}
+async function kickUpload(){
+  if(upBusy || !A || !navigator.onLine) return;
+  upBusy = true;
+  try{
+    for(;;){
+      const list = [...RECS.values()].filter(r => r.status === 'pending' && r.blob && (r.nextTry || 0) <= Date.now()).sort((a, b) => a.t - b.t);
+      if(!list.length || !A) break;
+      const r = list[0];
+      upCur = r.id; renderLists();
+      try{
+        const data = await blobB64(r.blob);
+        const res = await api('upload', {token:A.token, id:r.id, t:r.t, dur:Math.round(r.dur), mime:r.mime, device:r.device, data});
+        if(res.deleted || !res.entry){ await DB.del('recs', r.id); RECS.delete(r.id); }
+        else {
+          r.status = 'uploaded'; r.driveId = res.entry.audio && res.entry.audio.fileId; r.err = '';
+          await DB.put('recs', r);
+          await putEntries([res.entry]);
+          if(res.entry.status === 'error') toast('转录失败，录音已备份，可稍后重试');
+        }
+      }catch(e){
+        if(e.code === 'auth'){ sessionExpired(); break; }
+        r.tries = (r.tries || 0) + 1; r.err = e.message;
+        r.nextTry = Date.now() + Math.min(30 * 60000, 10000 * Math.pow(2, Math.min(r.tries, 8)));
+        await DB.put('recs', r);
+        if(e.code === 'net' || e.code === 'noserver') break;
+      }
+    }
+  }finally{ upBusy = false; upCur = null; renderLists(); renderStore(); }
+}
+function retryUploads(){ RECS.forEach(r => { if(r.status === 'pending') r.nextTry = 0; }); kickUpload(); pull(); toast('正在上传'); }
+setInterval(kickUpload, 30000);
+window.addEventListener('online', () => { retryUploads(); flushOutbox(); });
+
+/* 每周清理：本周一 0 点之前、已备份到 Google Drive 的录音从本机删除 */
+async function cleanupAudio(all){
+  const ws = weekStart(); let n = 0, bytes = 0;
+  for(const r of [...RECS.values()]){
+    if(r.status === 'uploaded' && r.driveId && (all || r.t < ws)){ await DB.del('recs', r.id); RECS.delete(r.id); n++; bytes += r.size || 0; }
+  }
+  if(n){ saveJ('cike-lastclean', Date.now()); renderLists(); renderStore(); }
+  return {n, bytes};
+}
+async function cleanAll(){
+  const c = [...RECS.values()].filter(r => r.status === 'uploaded' && r.driveId).length;
+  if(!c){ toast('没有可清理的录音'); return; }
+  if(!confirm(`删除本机 ${c} 段已备份到 Google Drive 的录音？文字不受影响。`)) return;
+  const r = await cleanupAudio(true); toast(`已清理 ${r.n} 段，释放 ${fmtSize(r.bytes)}`);
+}
+setInterval(() => cleanupAudio(false), 3600000);
+
+/* ========== 同步 ========== */
+async function putEntries(list){
+  if(!list.length) return;
+  list.forEach(e => E.set(e.id, e));
+  await DB.putMany('entries', list);
+  renderLists();
+}
+let pulling = false;
+async function pull(){
+  if(!A || pulling) return;
+  pulling = true; SY.busy = true; renderSync();
+  try{
+    await flushOutbox();
+    const since = (await DB.get('kv', 'since')) || 0;
+    const r = await api('pull', {token:A.token, since});
+    if(r.full){ await DB.clear('entries'); await DB.clear('summaries'); E.clear(); SUM.clear(); }
+    r.entries.forEach(e => E.set(e.id, e)); await DB.putMany('entries', r.entries);
+    r.deleted.forEach(id => E.delete(id)); await DB.delMany('entries', r.deleted);
+    r.summaries.forEach(s => SUM.set(s.id, s)); await DB.putMany('summaries', r.summaries);
+    r.deletedSummaries.forEach(id => SUM.delete(id)); await DB.delMany('summaries', r.deletedSummaries);
+    await DB.put('kv', r.now - 60000, 'since');   // 留 1 分钟重叠，防止漏掉刚写入的记录
+    applyOutboxLocal();
+    SY.ok = Date.now(); SY.err = ''; SY.code = ''; SY.ready = r.ready;
+  }catch(e){
+    SY.err = e.message; SY.code = e.code;
+    if(e.code === 'auth') sessionExpired();
+  }
+  pulling = false; SY.busy = false;
+  renderSync(); renderLists(); renderSummaries(); renderNotice();
+}
+setInterval(() => { if(A && !document.hidden && navigator.onLine) pull(); }, 60000);
+
+/* 修改 / 删除先在本机生效，再排队发给服务器 */
+async function queueOp(op){
+  OB = OB.filter(o => !(o.id === op.id && o.type === op.type));
+  OB.push(op); await DB.put('kv', OB, 'outbox');
+  applyOutboxLocal(); renderLists(); renderSummaries();
+  flushOutbox();
+}
+function applyOutboxLocal(){
+  OB.forEach(op => {
+    if(op.type === 'update' && E.get(op.id)) Object.assign(E.get(op.id), {text:op.text, status:'ok', edited:true});
+    if(op.type === 'delete') E.delete(op.id);
+    if(op.type === 'sdel') SUM.delete(op.id);
+  });
+}
+let obBusy = false;
+async function flushOutbox(){
+  if(obBusy || !A || !OB.length) return;
+  obBusy = true;
+  try{
+    while(OB.length && A){
+      const op = OB[0];
+      try{
+        if(op.type === 'update'){ const r = await api('entry.update', {token:A.token, id:op.id, text:op.text}); if(r.entry){ E.set(r.entry.id, r.entry); await DB.put('entries', r.entry); } }
+        else if(op.type === 'delete'){ await api('entry.delete', {token:A.token, id:op.id}); await DB.del('entries', op.id); }
+        else if(op.type === 'sdel'){ await api('summary.delete', {token:A.token, id:op.id}); await DB.del('summaries', op.id); }
+      }catch(e){
+        if(e.code === 'auth'){ sessionExpired(); break; }
+        if(e.code === 'net' || e.code === 'noserver' || e.code === 'bad') break;
+        toast(e.message);                       // 其他错误（如记录已不存在）就放弃这条修改
+      }
+      OB.shift(); await DB.put('kv', OB, 'outbox');
+    }
+  }finally{ obBusy = false; }
+}
+function renderSync(){
+  const el = $('syncDot');
+  el.textContent = !A ? '' : SY.busy ? '⟳' : SY.err ? (SY.code === 'net' ? '📴' : '⚠️') : (OB.length || pendingCount()) ? '•' : '☁️';
+  el.title = syncText();
+  const t = $('accSync'); if(t) t.textContent = syncText();
+}
+function syncText(){
+  if(!A) return '';
+  if(SY.busy) return '同步中…';
+  if(SY.err) return SY.code === 'net' ? '离线，联网后自动上传和同步' : SY.err;
+  return SY.ok ? '已同步 ' + hm(SY.ok) : '已登录';
+}
+const pendingCount = () => [...RECS.values()].filter(r => r.status === 'pending' || r.status === 'recording').length;
+
+/* ========== 列表 ========== */
+function items(){
+  const out = new Map();
+  E.forEach(e => out.set(e.id, Object.assign({}, e, {local:RECS.get(e.id)})));
+  RECS.forEach(r => { if(!out.has(r.id)) out.set(r.id, {id:r.id, t:r.t, dur:r.dur || 0, device:r.device, status:'local', local:r}); });
+  return [...out.values()].sort((a, b) => b.t - a.t);
+}
+function statusOf(x){
+  const r = x.local;
+  if(x.status === 'local'){
+    if(r.status === 'recording') return ['<span class="tag rec">● 录音中</span>', '正在录音…'];
+    if(upCur === x.id) return ['<span class="tag warn">上传转录中</span>', '正在上传并转成文字…'];
+    if(r.err) return ['<span class="tag bad">等待重试</span>', '上传失败：' + esc(r.err) + '（会自动重试）'];
+    return ['<span class="tag">等待上传</span>', navigator.onLine ? '排队中…' : '离线，联网后自动上传'];
+  }
+  if(x.status === 'ok') return ['', ''];
+  if(x.status === 'empty') return ['<span class="tag">无语音</span>', '（这段没有识别到说话）'];
+  if(x.status === 'error') return ['<span class="tag bad">转录失败</span>', esc(x.err || '转录失败') + '　点开可重试'];
+  return ['<span class="tag warn">转录中</span>', '转录中…'];
+}
+function hl(text, q){
+  const t = esc(text);
+  if(!q) return t;
+  const qq = esc(q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return t.replace(new RegExp(qq, 'gi'), m => '<mark>' + m + '</mark>');
+}
+function entHtml(x, q){
+  const [tag, msg] = statusOf(x);
+  const end = x.t + (x.dur || 0) * 1000;
+  const txt = x.status === 'ok' ? `<div class="txt">${hl(x.text, q)}</div>` : `<div class="txt dim">${msg}</div>`;
+  return `<div class="ent" onclick="openEnt('${x.id}')"><div class="meta"><b>${hm(x.t)}${x.dur ? '–' + hm(end) : ''}</b><span>${x.dur ? fmtDur(x.dur) : ''}</span><span>${esc(x.device || '')}</span><span class="grow"></span>${x.star ? '⭐' : ''}${tag}</div>${txt}</div>`;
+}
+function renderToday(){
+  const today = dkey(Date.now());
+  const list = items().filter(x => dkey(x.t) === today);
+  $('todayList').innerHTML = list.length ? list.map(x => entHtml(x)).join('') : `<div class="empty">今天还没有记录<br>说点什么吧，录音会自动转成文字</div>`;
+}
+let listLimit = 200;
+function renderList(){
+  const q = $('q').value.trim();
+  let list = items();
+  if(q) list = list.filter(x => (x.text || '').toLowerCase().includes(q.toLowerCase()));
+  const total = list.length;
+  list = list.slice(0, listLimit);
+  $('listCount').textContent = total ? total + ' 段' : '';
+  if(!list.length){ $('allList').innerHTML = `<div class="empty">${q ? '没有找到「' + esc(q) + '」' : '还没有记录'}</div>`; return; }
+  const days = new Map();
+  list.forEach(x => { const k = dkey(x.t); if(!days.has(k)) days.set(k, []); days.get(k).push(x); });
+  let h = '';
+  days.forEach((arr, k) => {
+    const mins = arr.reduce((a, x) => a + (x.dur || 0), 0);
+    h += `<div class="day"><span>${dlabel(arr[0].t)}</span><span>${arr.length} 段 · ${fmtDur(mins)}</span></div>` + arr.map(x => entHtml(x, q)).join('');
+  });
+  if(total > listLimit) h += `<button class="btn btn-block" onclick="listLimit+=200;renderList()">显示更多</button>`;
+  $('allList').innerHTML = h;
+}
+let rlT = null;
+function renderLists(){ clearTimeout(rlT); rlT = setTimeout(() => { renderToday(); if(curPage === 'list') renderList(); renderSync(); if($('mEnt').classList.contains('show') && openId) renderEnt(); }, 30); }
+
+/* 详情 */
+let openId = null, audioUrl = null, entSig = '';
+function openEnt(id){ openId = id; renderEnt(true); openSheet('mEnt'); }
+function renderEnt(first){
+  const x = items().find(i => i.id === openId);
+  if(!x){ closeSheet('mEnt'); return; }
+  const ta = $('entText');
+  const [tag, msg] = statusOf(x);
+  const sig = [x.status, x.text, x.err, x.local && x.local.status, x.local && x.local.err, upCur === x.id].join('|');
+  if(!first && (sig === entSig || (ta && document.activeElement === ta))) return;   // 没变化或正在编辑时不刷新（免得打断播放）
+  entSig = sig;
+  const r = x.local;
+  if(audioUrl){ URL.revokeObjectURL(audioUrl); audioUrl = null; }
+  let audio = '';
+  if(r && r.blob && r.status !== 'recording'){ audioUrl = URL.createObjectURL(r.blob); audio = `<audio controls preload="metadata" src="${audioUrl}"></audio>`; }
+  const backup = (x.audio && x.audio.fileId) || (r && r.driveId) ? '录音已备份到 Google Drive「此刻云端」' + (r && r.blob ? '，本机副本会在下周一自动清理' : '') : r && r.blob ? '录音还在本机，上传后会备份到 Google Drive' : '';
+  let body = `<div class="row between"><h2 style="margin:0">${dlabel(x.t)} ${hm(x.t)}</h2>${tag}</div>
+    <div class="muted" style="margin:6px 0 10px">${x.dur ? fmtDur(x.dur) + ' · ' : ''}${esc(x.device || '')}${x.model ? ' · ' + esc(x.model) : ''}</div>${audio}
+    <div class="muted small" style="margin-bottom:12px">${backup}</div>`;
+  if(x.status === 'ok' || x.status === 'empty' || x.status === 'error'){
+    body += `<textarea class="input" id="entText" placeholder="${x.status === 'ok' ? '' : '没有文字，可以手动补充'}">${esc(x.text || '')}</textarea>
+    ${x.status === 'error' ? `<div class="err">${esc(x.err || '')}</div>` : ''}
+    <div class="row wrap" style="margin-top:12px">
+      <button class="btn btn-primary btn-sm" onclick="saveEnt()">保存修改</button>
+      <button class="btn btn-sm" onclick="copyText($('entText').value)">复制</button>
+      ${x.status !== 'ok' || x.status === 'error' ? `<button class="btn btn-sm" onclick="retryEnt('${x.id}')">重新转录</button>` : ''}
+      <span class="grow"></span>
+      <button class="btn btn-sm btn-danger" onclick="delEnt('${x.id}')">删除</button>
+    </div>`;
+  } else {
+    body += `<div class="muted" style="line-height:1.7">${msg}</div><div class="row" style="margin-top:14px">
+      ${r && r.status === 'pending' ? `<button class="btn btn-sm" onclick="retryUploads()">立即上传</button>` : ''}<span class="grow"></span>
+      ${r && r.status === 'pending' ? `<button class="btn btn-sm btn-danger" onclick="delEnt('${x.id}')">删除</button>` : ''}</div>`;
+  }
+  $('entBody').innerHTML = body;
+}
+async function saveEnt(){
+  const x = E.get(openId); if(!x) return;
+  const text = $('entText').value;
+  if(text === (x.text || '')){ closeSheet('mEnt'); return; }
+  await queueOp({type:'update', id:openId, text});
+  closeSheet('mEnt'); toast('已保存');
+}
+async function delEnt(id){
+  if(!confirm('删除这条记录？（已备份到 Google Drive 的录音不会被删）')) return;
+  const r = RECS.get(id);
+  if(r && r.status !== 'recording'){ await DB.del('recs', id); RECS.delete(id); }
+  if(E.has(id) || (r && r.status === 'uploaded')) await queueOp({type:'delete', id});
+  closeSheet('mEnt'); renderLists(); renderStore(); toast('已删除');
+}
+async function retryEnt(id){
+  toast('正在重新转录…', 4000);
+  try{ const r = await api('retry', {token:A.token, id}); await putEntries([r.entry]); toast(r.entry.status === 'ok' ? '转录完成' : r.entry.status === 'empty' ? '没有识别到说话' : '还是失败：' + r.entry.err, 3000); }
+  catch(e){ toast(e.message, 3000); }
+}
+
+/* ========== 周摘要 ========== */
+function md(s){
+  const lines = String(s || '').replace(/\r/g, '').split('\n');
+  let h = '', inList = false;
+  const inline = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>');
+  const close = () => { if(inList){ h += '</ul>'; inList = false; } };
+  for(const raw of lines){
+    const l = raw.trimEnd();
+    let m;
+    if(/^\s*$/.test(l)){ close(); continue; }
+    if((m = l.match(/^#{1,2}\s+(.*)/))){ close(); h += '<h2>' + inline(m[1]) + '</h2>'; continue; }
+    if((m = l.match(/^#{3,6}\s+(.*)/))){ close(); h += '<h3>' + inline(m[1]) + '</h3>'; continue; }
+    if(/^-{3,}$/.test(l.trim())){ close(); h += '<hr>'; continue; }
+    if((m = l.match(/^\s*[-*+]\s+\[( |x|X)\]\s+(.*)/))){ if(!inList){ h += '<ul>'; inList = true; } h += '<li style="list-style:none;margin-left:-18px">' + (m[1] === ' ' ? '☐ ' : '☑ ') + inline(m[2]) + '</li>'; continue; }
+    if((m = l.match(/^\s*(?:[-*+]|\d+[.)])\s+(.*)/))){ if(!inList){ h += '<ul>'; inList = true; } h += '<li>' + inline(m[1]) + '</li>'; continue; }
+    close(); h += '<p>' + inline(l) + '</p>';
+  }
+  close();
+  return h;
+}
+function renderSummaries(){
+  const list = [...SUM.values()].sort((a, b) => b.start - a.start);
+  $('sumList').innerHTML = list.length ? list.map(s => `<div class="card sum" id="sum-${s.id}">
+      <div class="row between"><h2 style="margin:0">${esc(s.range)}</h2><span class="tag">${s.auto ? '自动' : '手动'}</span></div>
+      <div class="muted" style="margin:6px 0 4px">${s.count} 段 · 约 ${s.minutes} 分钟录音</div>
+      <div class="md" onclick="this.parentNode.classList.toggle('open')">${md(s.text)}</div>
+      <div class="row" style="margin-top:10px"><button class="btn btn-sm" onclick="this.closest('.sum').classList.toggle('open')">展开 / 收起</button>
+        <button class="btn btn-sm" onclick="copyText(SUM.get('${s.id}').range + ' 周摘要\\n\\n' + SUM.get('${s.id}').text)">复制</button><span class="grow"></span>
+        <button class="btn btn-sm btn-danger" onclick="delSum('${s.id}')">删除</button></div></div>`).join('')
+    : `<div class="empty">还没有周摘要<br>每周日晚上会自动生成，也可以点上面的按钮现在生成</div>`;
+}
+async function runSummary(back){
+  if(!A) return;
+  const ws = weekStart() - back * 7 * 86400000;
+  toast('正在生成摘要，可能要半分钟…', 30000);
+  try{
+    const r = await api('summary.run', {token:A.token, weekStart:ws});
+    SUM.set(r.summary.id, r.summary); await DB.put('summaries', r.summary);
+    renderSummaries(); toast('摘要已生成');
+    setTimeout(() => { const el = $('sum-' + r.summary.id); if(el){ el.classList.add('open'); el.scrollIntoView({behavior:'smooth'}); } }, 50);
+  }catch(e){ toast(e.message, 3500); }
+}
+async function delSum(id){ if(!confirm('删除这份周摘要？')) return; await queueOp({type:'sdel', id}); toast('已删除'); }
+
+/* ========== 我的 ========== */
+function renderMe(){
+  if(!A){ $('accCard').innerHTML = ''; return; }
+  $('accCard').innerHTML = `<div class="row between"><div><div style="font-size:18px;font-weight:700">${esc(A.user.username)}${A.user.admin ? ' <span class="tag ok">管理员</span>' : ''}</div>
+    <div class="muted" id="accSync" style="margin-top:4px">${esc(syncText())}</div></div><button class="btn btn-sm" onclick="pull()">同步</button></div>
+    <div class="row wrap" style="margin-top:14px"><button class="btn btn-sm" onclick="changePw()">修改密码</button><button class="btn btn-sm btn-danger" onclick="logout()">退出登录</button></div>`;
+  $('setAuto').checked = OPT.auto; $('setAwake').checked = OPT.awake; $('setSeg').value = String(OPT.seg);
+  $('siteUrl').innerHTML = `<code>${esc(location.protocol.startsWith('http') && !isNative() ? location.origin + location.pathname.replace(/index\.html$/, '') : SITE)}</code>`;
+  renderStore(); renderAdmin();
+  $('meFoot').innerHTML = (isNative() ? `安卓版 1.${APP_BUILD} · ` : '') + '文字存在你的 Google Drive，登录同一账号的设备自动同步<br>录音备份在 Google Drive，本机录音每周一自动清理' +
+    (latestApk ? `<br><button class="btn btn-primary btn-sm" style="margin-top:10px" onclick="location.href=latestApk.url">🆕 下载新版本 1.${latestApk.n}</button>` : '');
+}
+function renderStore(){
+  if(!$('storeInfo')) return;
+  const all = [...RECS.values()].filter(r => r.status !== 'recording');
+  const size = all.reduce((a, r) => a + (r.size || 0), 0);
+  const pend = all.filter(r => r.status === 'pending').length, up = all.filter(r => r.status === 'uploaded').length;
+  const last = loadJ('cike-lastclean', 0);
+  $('storeInfo').innerHTML = `本机保存了 <b style="color:var(--text)">${all.length}</b> 段录音，共 ${fmtSize(size)}；其中 ${up} 段已备份到 Google Drive${pend ? `，<span style="color:var(--warn)">${pend} 段等待上传</span>` : ''}。<br>
+    每周一会自动删除上周及更早、已备份的录音（没备份成功的不会删）。${last ? '上次清理：' + dlabel(last) + ' ' + hm(last) : ''}`;
+  renderSync();
+}
+function renderNotice(){
+  let h = '';
+  if(A && SY.ok && !SY.ready) h = `<div class="card" style="border-color:var(--warn)"><b>⚠️ 服务器还不能转录</b><div class="muted" style="margin-top:6px;line-height:1.6">${A.user.admin ? '请到「我的 → 服务器配置」填写 OpenRouter API Key。' : '管理员还没配置 OpenRouter API Key，录音会先备份，配置好后可在记录里点「重新转录」。'}</div></div>`;
+  $('notice').innerHTML = h;
+}
+async function changePw(){
+  const old = prompt('原密码'); if(old == null) return;
+  const pw = prompt('新密码（至少 6 位）'); if(pw == null) return;
+  try{ const r = await api('password', {token:A.token, old, password:pw}); A.token = r.token; saveJ(AUTH_KEY, A); toast('密码已修改'); }
+  catch(e){ toast(e.message, 3000); }
+}
+async function logout(){
+  const p = pendingCount() + OB.length;
+  if(!confirm(p ? `还有 ${p} 项没上传或同步，退出后会丢失。确定退出？` : '退出登录？本机缓存的文字和录音会被清除。')) return;
+  stopRec('logout');
+  A = null; saveJ(AUTH_KEY, null);
+  for(const s of ['recs', 'chunks', 'entries', 'summaries', 'kv']) await DB.clear(s);
+  E.clear(); SUM.clear(); RECS.clear(); OB = [];
+  renderAll(); showAuth();
+}
+
+/* 管理员 */
+let ADM = {cfg:null, invites:null, users:null, open:false};
+function renderAdmin(){
+  const box = $('adminBox');
+  if(!A || !A.user.admin){ box.innerHTML = ''; return; }
+  const c = ADM.cfg;
+  const models = ['openai/whisper-large-v3-turbo', 'openai/whisper-large-v3', 'openai/gpt-4o-mini-transcribe', 'openai/gpt-4o-transcribe'];
+  const cfgHtml = !c ? `<div class="muted">加载中…</div>` : `
+    <div class="field"><label>OpenRouter API Key ${c.keySet ? `<span class="tag ok">已设置 …${esc(c.keyTail)}</span>` : '<span class="tag bad">未设置</span>'}</label>
+      <input class="input" id="cfKey" type="password" autocomplete="off" placeholder="${c.keySet ? '留空则不修改' : 'sk-or-v1-…（openrouter.ai/keys 创建）'}"></div>
+    <div class="field"><label>转录模型</label><input class="input" id="cfStt" list="sttList" value="${esc(c.config.sttModel)}" autocapitalize="off">
+      <datalist id="sttList">${models.map(m => `<option value="${m}">`).join('')}</datalist></div>
+    <div class="field"><label>转录语言（zh = 中文；留空 = 自动识别，适合中英混说）</label><input class="input" id="cfLang" value="${esc(c.config.sttLanguage)}" autocapitalize="off"></div>
+    <div class="field"><label>摘要模型</label><input class="input" id="cfSum" value="${esc(c.config.summaryModel)}" autocapitalize="off"></div>
+    <div class="field"><label>每周日几点生成摘要（时区：${esc(c.config.tz)}，保存时自动改成本机时区）</label>
+      <select class="input" id="cfHour">${Array.from({length:24}, (_, h) => `<option value="${h}" ${h === c.config.summaryHour ? 'selected' : ''}>${h}:00</option>`).join('')}</select></div>
+    <div class="muted small" style="margin-bottom:12px">定时任务：${c.trigger.active ? '✅ ' + esc(c.trigger.text) : '❌ 未创建（点保存会自动创建）'}</div>
+    <div class="row wrap"><button class="btn btn-primary btn-sm" onclick="saveCfg()">保存配置</button><button class="btn btn-sm" onclick="testKey()">测试 Key</button></div>`;
+  const inv = ADM.invites ? (ADM.invites.length ? ADM.invites.map(i => `<div class="li"><div><code>${esc(i.code)}</code> ${i.usedBy ? `<span class="muted">已被 ${esc(i.usedBy)} 使用</span>` : '<span class="tag ok">未使用</span>'}${i.note ? ` <span class="muted">${esc(i.note)}</span>` : ''}</div>
+      ${i.usedBy ? '' : `<div class="row"><button class="btn btn-sm" onclick="shareInvite('${i.code}')">复制</button><button class="btn btn-sm btn-danger" onclick="delInvite('${i.code}')">删</button></div>`}</div>`).join('') : '<div class="muted">还没有邀请码</div>') : '<div class="muted">加载中…</div>';
+  const users = ADM.users ? ADM.users.map(u => `<div class="li"><div>${esc(u.name)}${u.admin ? ' <span class="tag ok">管理员</span>' : ''}<div class="muted small">${u.lastSync ? '最近同步 ' + dlabel(u.lastSync) + ' ' + hm(u.lastSync) : '还没同步过'}</div></div>
+      ${u.admin ? '' : `<button class="btn btn-sm" onclick="resetPw('${esc(u.name)}')">重置密码</button>`}</div>`).join('') : '<div class="muted">加载中…</div>';
+  box.innerHTML = `<div class="card"><div class="row between"><h2 style="margin:0">管理员</h2><button class="btn btn-sm" onclick="ADM.open=!ADM.open;if(ADM.open)loadAdmin();renderAdmin()">${ADM.open ? '收起' : '展开'}</button></div>
+    ${ADM.open ? `<div class="sec" style="margin-top:16px">服务器配置</div>${cfgHtml}
+      <div class="sec">邀请码</div><div class="list">${inv}</div><button class="btn btn-sm" style="margin-top:10px" onclick="newInvite()">＋ 生成邀请码</button>
+      <div class="sec">用户</div><div class="list">${users}</div>
+      <div class="sec">服务器代码</div><div class="row wrap"><button class="btn btn-sm" onclick="showSetup()">搭建 / 更新步骤</button><button class="btn btn-sm" onclick="copyScript()">复制 Code.gs</button></div>` : ''}</div>`;
+}
+async function loadAdmin(){
+  try{
+    const [c, i, u] = await Promise.all([api('admin.config', {token:A.token}), api('invite.list', {token:A.token}), api('admin.users', {token:A.token})]);
+    ADM.cfg = c; ADM.invites = i.invites; ADM.users = u.users;
+  }catch(e){ toast(e.message, 3000); }
+  renderAdmin();
+}
+async function saveCfg(){
+  const set = {sttModel:$('cfStt').value, sttLanguage:$('cfLang').value, summaryModel:$('cfSum').value, summaryHour:Number($('cfHour').value)};
+  try{ set.tz = Intl.DateTimeFormat().resolvedOptions().timeZone; }catch(e){}
+  const k = $('cfKey').value.trim(); if(k) set.key = k;
+  try{ ADM.cfg = await api('admin.config', {token:A.token, set}); toast('配置已保存'); renderAdmin(); pull(); }
+  catch(e){ toast(e.message, 3500); }
+}
+async function testKey(){
+  try{ const r = await api('admin.test', {token:A.token}); toast(`Key 可用${r.limitRemaining != null ? '，剩余额度 $' + Number(r.limitRemaining).toFixed(2) : ''}${r.usage != null ? '，已用 $' + Number(r.usage).toFixed(2) : ''}`, 3500); }
+  catch(e){ toast(e.message, 4000); }
+}
+async function newInvite(){
+  const note = prompt('备注（给谁的，可留空）', ''); if(note == null) return;
+  try{ const r = await api('invite.create', {token:A.token, note}); ADM.invites.unshift(r.invite); renderAdmin(); shareInvite(r.invite.code); }
+  catch(e){ toast(e.message); }
+}
+function shareInvite(code){
+  showInfo('邀请码 ' + code, `<p>把下面这段发给朋友：</p><p class="muted" style="white-space:pre-wrap">${esc(inviteText(code))}</p>`, inviteText(code));
+}
+const inviteText = code => `「此刻」邀请码：${code}\niPhone：Safari 打开 ${SITE} → 分享 → 添加到主屏幕\nWindows：Edge 打开 ${SITE} → 安装\n安卓：下载安装 https://github.com/${REPO}/releases/latest/download/cike.apk\n打开后点「注册」，填用户名、密码和邀请码即可。`;
+async function delInvite(code){ if(!confirm('删除邀请码 ' + code + '？')) return; try{ await api('invite.delete', {token:A.token, code}); ADM.invites = ADM.invites.filter(i => i.code !== code); renderAdmin(); }catch(e){ toast(e.message); } }
+async function resetPw(name){
+  if(!confirm(`重置 ${name} 的密码？`)) return;
+  try{ const r = await api('admin.reset', {token:A.token, target:name}); showInfo('新密码', `<p>${esc(name)} 的临时密码：</p><p style="font-size:22px"><code>${esc(r.password)}</code></p><p class="muted">让 TA 登录后在「我的」里修改密码。</p>`, r.password); }
+  catch(e){ toast(e.message); }
+}
+let infoCopy = '';
+function showInfo(title, html, copy){
+  $('infoTitle').textContent = title; $('infoBody').innerHTML = html; infoCopy = copy || '';
+  const b = $('infoCopy'); b.textContent = '复制'; b.onclick = () => copyText(infoCopy); b.style.display = copy ? 'block' : 'none';
+  openSheet('mInfo');
+}
+function copyText(t){
+  const ok = () => toast('已复制');
+  if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok, () => prompt('复制下面的内容：', t));
+  else prompt('复制下面的内容：', t);
+}
+async function copyScript(){
+  try{
+    const code = await (await fetch('google-drive/Code.gs', {cache:'no-store'})).text();
+    if(!code.includes('doPost')) throw 0;
+    await navigator.clipboard.writeText(code); toast('脚本代码已复制');
+  }catch(e){ location.href = 'google-drive/Code.gs'; }
+}
+function showSetup(){
+  showInfo('搭建服务器（管理员做一次）', `<ol>
+    <li>打开 <code>script.google.com</code> → 新建项目，把 <b>Code.gs</b> 全部粘贴进去（下面按钮可复制）</li>
+    <li>把代码顶部的 <code>SETUP_CODE</code> 改成你自己的一串字，保存</li>
+    <li>「部署」→「新建部署」→ 类型选「网页应用」，执行身份 <b>我</b>，访问权限 <b>任何人</b> → 部署并授权（提示未验证就点「高级 → 转至」）</li>
+    <li>复制 …/exec 结尾的网址，填到这里的「服务器设置」</li>
+    <li>用 <code>SETUP_CODE</code> 作邀请码注册第一个账号（管理员）</li>
+    <li>在「我的 → 管理员 → 服务器配置」填 OpenRouter API Key 并保存，会自动创建每周日生成摘要的定时任务</li>
+  </ol><p class="muted">以后更新代码：「部署 → 管理部署 → 铅笔 → 版本选新版本 → 部署」，网址不变。</p>`, '');
+  $('infoCopy').style.display = 'block'; $('infoCopy').textContent = '复制 Code.gs'; $('infoCopy').onclick = copyScript;
+}
+
+/* ========== 登录 ========== */
+let aMode = 'login';
+function showAuth(){ $('auth').classList.add('show'); authMode(aMode); }
+function authMode(m){
+  aMode = m;
+  $('tabLogin').classList.toggle('on', m === 'login'); $('tabReg').classList.toggle('on', m === 'register');
+  $('invField').style.display = m === 'register' ? 'block' : 'none';
+  $('aBtn').textContent = m === 'login' ? '登录' : '注册';
+  $('aPass').autocomplete = m === 'login' ? 'current-password' : 'new-password';
+  $('aErr').textContent = serverUrl() ? '' : '请先在下面「服务器设置」里填服务器网址';
+}
+async function doAuth(){
+  const username = $('aUser').value.trim(), password = $('aPass').value, invite = $('aInv').value.trim();
+  if(!username || !password){ $('aErr').textContent = '请填写用户名和密码'; return; }
+  if(aMode === 'register' && !invite){ $('aErr').textContent = '注册需要邀请码'; return; }
+  $('aBtn').disabled = true; $('aErr').textContent = '';
+  try{
+    const r = await api(aMode, {username, password, invite});
+    A = {token:r.token, user:r.user, server:serverUrl()}; saveJ(AUTH_KEY, A);
+    $('auth').classList.remove('show'); $('aPass').value = '';
+    await DB.put('kv', 0, 'since');
+    toast(aMode === 'register' ? '注册成功' : '欢迎回来');
+    renderAll(); pull(); kickUpload();
+    if(OPT.auto) startRec();
+  }catch(e){ $('aErr').textContent = e.message; }
+  $('aBtn').disabled = false;
+}
+function openServer(){ $('srvUrl').value = serverUrl(); $('srvErr').textContent = ''; openSheet('mSrv'); }
+async function saveServer(){
+  const url = $('srvUrl').value.trim();
+  if(!/^https:\/\/script\.google(usercontent)?\.com\/.+\/exec$/.test(url) && !/^https?:\/\//.test(url)){ $('srvErr').textContent = '网址不对，应该是 https://script.google.com/macros/s/…/exec'; return; }
+  $('srvErr').textContent = '测试中…';
+  try{
+    const r = await api('ping', {}, url);
+    if(r.app !== 'cike') throw new Error('这个网址不是「此刻」的服务器');
+    localStorage.setItem(SRV_KEY, url); if(A){ A.server = url; saveJ(AUTH_KEY, A); }
+    closeSheet('mSrv'); toast(r.setup ? '连接成功！请用 SETUP_CODE 注册管理员账号' : '连接成功');
+    if(r.setup) authMode('register'); else authMode(aMode);
+  }catch(e){ $('srvErr').textContent = e.message; }
+}
+
+/* ========== 页面 ========== */
+function go(p){
+  curPage = p;
+  document.querySelectorAll('.page').forEach(el => el.classList.toggle('active', el.id === 'p-' + p));
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.p === p));
+  if(p === 'list') renderList();
+  if(p === 'sum') renderSummaries();
+  if(p === 'me') renderMe();
+  window.scrollTo(0, 0);
+}
+function renderAll(){ renderRec(); renderToday(); renderSummaries(); renderSync(); renderNotice(); if(curPage === 'list') renderList(); if(curPage === 'me') renderMe(); }
+
+/* 前后台切换：手机上切到后台先把这段录音存好，回来自动继续 */
+let hiddenAt = 0;
+function onHide(){
+  hiddenAt = Date.now();
+  if(isMobile && (R.state === 'rec' || R.state === 'starting')) stopRec('bg');
+  wake();
+}
+function onShow(){
+  if(!A) return;
+  wake();
+  if(OPT.auto && R.state !== 'rec' && R.state !== 'starting' && R.state !== 'denied') startRec();
+  if(Date.now() - hiddenAt > 5000){ renderAll(); pull(); kickUpload(); cleanupAudio(false); }
+}
+document.addEventListener('visibilitychange', () => document.hidden ? onHide() : onShow());
+window.addEventListener('pagehide', () => { if(isMobile && R.state === 'rec') stopRec('bg'); });
+
+/* ========== 安卓原生（Capacitor） ========== */
+const NP = n => isNative() && (window[n] || null);
+let latestApk = null;
+function nativeSetup(){
+  if(!isNative()) return;
+  const CA = NP('capacitorApp');
+  if(CA && CA.App){
+    CA.App.addListener('backButton', () => {
+      const open = [...document.querySelectorAll('.mask.show')];
+      if(open.length){ closeSheet(open[open.length - 1]); return; }
+      if(curPage !== 'now'){ go('now'); return; }
+      CA.App.minimizeApp ? CA.App.minimizeApp() : CA.App.exitApp();
+    });
+    CA.App.addListener('pause', onHide);
+    CA.App.addListener('resume', onShow);
+  }
+  checkUpdate();
+}
+async function checkUpdate(){
+  try{
+    const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {headers:{Accept:'application/vnd.github+json'}});
+    const j = await r.json(), n = Number(String(j.tag_name || '').replace('android-', ''));
+    const a = (j.assets || []).find(x => /\.apk$/.test(x.name));
+    if(n > APP_BUILD && a){ latestApk = {n, url:a.browser_download_url}; renderMe(); toast(`有新版本 1.${n}，可在「我的」更新`); }
+  }catch(e){}
+}
+
+/* ========== 启动 ========== */
+async function boot(){
+  try{
+    (await DB.all('entries')).forEach(e => E.set(e.id, e));
+    (await DB.all('summaries')).forEach(s => SUM.set(s.id, s));
+    (await DB.all('recs')).forEach(r => RECS.set(r.id, r));
+    OB = (await DB.get('kv', 'outbox')) || [];
+    applyOutboxLocal();
+  }catch(e){ toast('本机存储打不开：' + (e && e.message || e), 4000); }
+  if(navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  nativeSetup();
+  renderAll();
+  if(!A){ showAuth(); return; }
+  await recover();
+  if(OPT.auto && !document.hidden) startRec();
+  cleanupAudio(false);
+  pull(); kickUpload();
+}
+document.addEventListener('pointerdown', () => { if(R.ctx && R.ctx.state === 'suspended') R.ctx.resume().catch(() => {}); }, {passive:true});
+if('serviceWorker' in navigator && location.protocol === 'https:' && !isNative()) navigator.serviceWorker.register('sw.js').catch(() => {});
+boot();
+</script>
+</body>
+</html>
