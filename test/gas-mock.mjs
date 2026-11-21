@@ -49,7 +49,7 @@ function fmtDate(d, tz, fmt) {
   return fmt.replace(/yyyy|MM|dd|HH|mm|ss|M|d|u|Z/g, t => ({ yyyy: parts.year, MM: parts.month, dd: parts.day, HH: parts.hour, mm: parts.minute, ss: parts.second, M: String(+parts.month), d: String(+parts.day), u: String(u), Z }[t]));
 }
 
-export const OR = { stt: [], chat: [], failStt: false };
+export const OR = { stt: [], chat: [], gem: [], failStt: false, rejectWebm: false };
 const ctx = {
   console,
   PropertiesService: { getScriptProperties: () => ({
@@ -67,6 +67,25 @@ const ctx = {
   LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
   UrlFetchApp: { fetch(url, o) {
     o = o || {};
+    if (url.startsWith('https://generativelanguage.googleapis.com/')) {
+      const gk = (o.headers || {})['x-goog-api-key'];
+      if (gk !== 'g-test') return resp(400, { error: { message: 'API key not valid' } });
+      if (!/:generateContent$/.test(url)) return resp(200, { name: 'models/x' });
+      const model = decodeURIComponent(url.split('/models/')[1].split(':')[0]);
+      const p = JSON.parse(o.payload), parts = p.contents[0].parts;
+      const audio = parts.find(x => x.inline_data);
+      if (audio) {
+        const bytes = Buffer.from(audio.inline_data.data, 'base64').length;
+        OR.gem.push({ model, mime: audio.inline_data.mime_type, bytes, thinking: p.generationConfig.thinkingConfig, prompt: parts.find(x => x.text).text });
+        if (OR.failStt) return resp(500, { error: { message: 'backend error' } });
+        if (audio.inline_data.mime_type === 'audio/webm' && OR.rejectWebm) return resp(400, { error: { message: 'Unsupported MIME type: audio/webm' } });
+        return resp(200, { candidates: [{ content: { parts: [{ text: bytes < 3000 ? '[无语音]' : `Gemini转录：${audio.inline_data.mime_type}，${bytes} 字节。今天要记得买牛奶。` }] }, finishReason: 'STOP' }] });
+      }
+      const text = parts[0].text;
+      if (text.length < 40) return resp(200, { candidates: [{ content: { parts: [{ text: '可用' }] } }] });
+      OR.chat.push({ model, len: text.length, prompt: text });
+      return resp(200, { candidates: [{ content: { parts: [{ text: '## 本周概览\n这周测试了录音。\n\n## 要做的事\n- [ ] 买牛奶' }] } }] });
+    }
     const key = (o.headers || {}).Authorization;
     if (url.endsWith('/key')) return resp(key === 'Bearer sk-or-test' ? 200 : 401, { data: { label: 'test', usage: 1.5, limit: 10, limit_remaining: 8.5 } });
     if (key !== 'Bearer sk-or-test') return resp(401, { error: { message: 'bad key' } });
@@ -105,7 +124,7 @@ export function start(port = PORT) {
   const srv = http.createServer((req, res) => {
     const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' };
     if (req.method === 'OPTIONS') { LOG.push('PREFLIGHT'); res.writeHead(204, cors); return res.end(); }
-    if (req.url === '/__state') { res.writeHead(200, { ...cors, 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ props: PROPS, triggers: triggers(), or: { stt: OR.stt, chat: OR.chat.map(c => ({ model: c.model, len: c.len })) }, files: [...FILES.values()].filter(f => !f.trashed).map(f => ({ id: f.id, name: f.name, size: f.blob.getBytes().length, folder: f.parent.name })) })); }
+    if (req.url === '/__state') { res.writeHead(200, { ...cors, 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ props: PROPS, triggers: triggers(), or: { stt: OR.stt, gem: OR.gem.length, chat: OR.chat.map(c => ({ model: c.model, len: c.len })) }, files: [...FILES.values()].filter(f => !f.trashed).map(f => ({ id: f.id, name: f.name, size: f.blob.getBytes().length, folder: f.parent.name })) })); }
     if (req.url === '/__weekly') { ctx.weeklyJob(); res.writeHead(200, cors); return res.end('ok'); }
     if (req.url === '/__failstt') { OR.failStt = !OR.failStt; res.writeHead(200, cors); return res.end(String(OR.failStt)); }
     let body = '';

@@ -1,6 +1,6 @@
 /**
  * 此刻 · 服务器（Google Apps Script）
- * 负责：账号与邀请码、接收录音 → 备份到 Google Drive → 调 OpenRouter 转录成文字、三端文字同步、每周日自动生成一周摘要。
+ * 负责：账号与邀请码、接收录音 → 备份到 Google Drive → 调 Gemini 官方 API（或 OpenRouter）转录成文字、三端文字同步、每周日自动生成一周摘要。
  *
  * 只需管理员部署一次：
  * 1. 打开 https://script.google.com → 新建项目 → 把这整段代码粘贴进去（替换原内容）
@@ -10,7 +10,8 @@
  *    （出现“Google 尚未验证此应用”时点「高级」→「转至…（不安全）」，这是你自己的脚本）
  * 4. 复制「网页应用」网址（…/exec 结尾），在 App 登录页「服务器设置」里填入
  * 5. 在 App 里用 SETUP_CODE 注册第一个账号，它就是管理员
- * 6. 管理员在 App「我的 → 服务器配置」里填 OpenRouter API Key（只存在本脚本的脚本属性里，不会出现在 App 代码中），
+ * 6. 管理员在 App「我的 → 服务器配置」里填 Gemini API Key（aistudio.google.com 创建；也可以切到 OpenRouter）。
+ *    Key 只存在本脚本的脚本属性里，不会出现在 App 代码中；
  *    保存时会自动创建「每周日生成摘要」的定时任务；之后在「我的」里给朋友生成一次性邀请码
  *
  * 以后改了代码：「部署」→「管理部署」→ 铅笔 → 版本选「新版本」→ 部署（网址不变）
@@ -19,17 +20,21 @@
  *   entries.json   全部转录文字
  *   summaries.json 每周摘要
  *   录音/YYYY-MM/  录音文件备份（App 本机的录音每周清理，这里一直保留；在 App 里删除某一段时，这里的录音也会一起删到回收站）
- * 账号、密码（加盐哈希）、邀请码、OpenRouter Key 存在本脚本的「脚本属性」里。
+ * 账号、密码（加盐哈希）、邀请码、Gemini / OpenRouter Key 存在本脚本的「脚本属性」里。
  */
 const SETUP_CODE = '改成你的管理员初始邀请码';
 const ROOT_FOLDER = '此刻云端';
 const TOKEN_DAYS = 365;
 const HASH_ROUNDS = 400;
 const OR_BASE = 'https://openrouter.ai/api/v1';
+const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta';
 const DEFAULT_CFG = {
-  sttModel: 'openai/whisper-large-v3-turbo',   // 转录模型
+  provider: 'gemini',                           // gemini = Gemini 官方 API；openrouter = 走 OpenRouter
+  gSttModel: 'gemini-3.5-flash-lite',           // Gemini 官方：转录（最少思考，便宜又快）
+  gSummaryModel: 'gemini-3.8-flash',            // Gemini 官方：周摘要（一周只跑一次，用好一点的）
+  sttModel: 'openai/whisper-large-v3-turbo',    // OpenRouter：转录模型
   sttLanguage: 'zh',                            // 留空 = 自动识别语言
-  summaryModel: '~google/gemini-flash-latest',  // 摘要模型（自动指向最新的 Gemini Flash）
+  summaryModel: '~google/gemini-flash-latest',  // OpenRouter：摘要模型
   tz: 'Asia/Shanghai',                          // 周摘要用的时区（管理员保存配置时会自动填成手机的时区）
   summaryHour: 21                               // 每周日几点生成（0–23）
 };
@@ -95,7 +100,7 @@ const API = {
     return { token: token_(u), user: pub_(u) };
   },
 
-  me: function (b) { return { user: pub_(auth_(b.token)), ready: !!orKey_() }; },
+  me: function (b) { return { user: pub_(auth_(b.token)), ready: !!aiKey_() }; },
 
   password: function (b) {
     const u = auth_(b.token);
@@ -162,7 +167,7 @@ const API = {
       deleted: pick(E.deleted),
       summaries: S.summaries.filter(function (x) { return (x.u || 0) > since; }),
       deletedSummaries: pick(S.deleted),
-      ready: !!orKey_()
+      ready: !!aiKey_()
     };
   },
 
@@ -196,7 +201,7 @@ const API = {
   /* 手动生成某一周的摘要（默认本周） */
   'summary.run': function (b) {
     const u = auth_(b.token);
-    if (!orKey_()) fail_('管理员还没在「服务器配置」里填 OpenRouter API Key');
+    if (!aiKey_()) fail_('管理员还没在「服务器配置」里填 ' + providerName_() + ' API Key');
     const w = weekRange_(b.weekStart ? new Date(Number(b.weekStart) + 3600000) : new Date());
     const s = summarizeWeek_(u.name, w, true);
     if (!s) fail_('这一周还没有转录好的文字');
@@ -261,6 +266,9 @@ const API = {
     adminOnly_(b.token);
     if (b.set) {
       const c = cfg_(), s = b.set;
+      if (s.provider === 'gemini' || s.provider === 'openrouter') c.provider = s.provider;
+      if (s.gSttModel != null) c.gSttModel = String(s.gSttModel).trim().replace(/^models\//, '') || DEFAULT_CFG.gSttModel;
+      if (s.gSummaryModel != null) c.gSummaryModel = String(s.gSummaryModel).trim().replace(/^models\//, '') || DEFAULT_CFG.gSummaryModel;
       if (s.sttModel != null) c.sttModel = String(s.sttModel).trim() || DEFAULT_CFG.sttModel;
       if (s.sttLanguage != null) c.sttLanguage = String(s.sttLanguage).trim().slice(0, 5);
       if (s.summaryModel != null) c.summaryModel = String(s.summaryModel).trim() || DEFAULT_CFG.summaryModel;
@@ -268,24 +276,36 @@ const API = {
       if (s.summaryHour != null) c.summaryHour = Math.min(23, Math.max(0, Math.round(Number(s.summaryHour) || 0)));
       setJSON_('config', c);
       if (s.key) props_().setProperty('OPENROUTER_API_KEY', String(s.key).trim());
+      if (s.gKey) props_().setProperty('GEMINI_API_KEY', String(s.gKey).trim());
       ensureTrigger_(true);
     }
-    const k = orKey_();
-    return { config: cfg_(), keySet: !!k, keyTail: k ? k.slice(-4) : '', trigger: triggerInfo_() };
+    const k = orKey_(), g = gKey_();
+    return { config: cfg_(), keySet: !!k, keyTail: k ? k.slice(-4) : '', gKeySet: !!g, gKeyTail: g ? g.slice(-4) : '', trigger: triggerInfo_() };
   },
-  /* 测试 OpenRouter Key 是否可用 */
+  /* 测试当前用的 API Key 是否可用 */
   'admin.test': function (b) {
     adminOnly_(b.token);
+    if (provider_() === 'gemini') {
+      const g = gKey_(); if (!g) fail_('还没填 Gemini API Key');
+      const model = cfg_().gSttModel;
+      const m = UrlFetchApp.fetch(GEMINI_BASE + '/models/' + encodeURIComponent(model), { headers: { 'x-goog-api-key': g }, muteHttpExceptions: true });
+      if (m.getResponseCode() !== 200) fail_('Key 或模型不可用（' + m.getResponseCode() + '）：' + m.getContentText().slice(0, 200));
+      // 真正发一个很短的请求，确认结算 / 额度可用（只有密钥对、但没开结算时这里会报错）
+      const t = gemini_(model, [{ text: '只回复两个字：可用' }], true);
+      if (t.err) fail_('Key 能用，但调用模型失败：' + t.err);
+      return { provider: 'gemini', model: model };
+    }
     const k = orKey_(); if (!k) fail_('还没填 OpenRouter API Key');
     const r = UrlFetchApp.fetch(OR_BASE + '/key', { headers: { Authorization: 'Bearer ' + k }, muteHttpExceptions: true });
     if (r.getResponseCode() !== 200) fail_('Key 不可用（' + r.getResponseCode() + '）：' + r.getContentText().slice(0, 200));
     const d = (JSON.parse(r.getContentText()) || {}).data || {};
-    return { label: d.label || '', usage: d.usage, limit: d.limit, limitRemaining: d.limit_remaining };
+    return { provider: 'openrouter', label: d.label || '', usage: d.usage, limit: d.limit, limitRemaining: d.limit_remaining };
   }
 };
 
 /* ---------------- 转录 ---------------- */
 function transcribeInto_(entry, b64, mime) {
+  if (provider_() === 'gemini') return geminiTranscribe_(entry, b64, mime);
   const c = cfg_(), k = orKey_();
   entry.model = c.sttModel;
   if (!k) { entry.status = 'error'; entry.err = '管理员还没配置 OpenRouter API Key'; return entry; }
@@ -313,10 +333,88 @@ function transcribeInto_(entry, b64, mime) {
   return entry;
 }
 
+/* Gemini 官方 API 转录：把录音直接发给 Gemini，让它逐字写出来 */
+function geminiTranscribe_(entry, b64, mime) {
+  const c = cfg_();
+  entry.model = c.gSttModel;
+  if (!gKey_()) { entry.status = 'error'; entry.err = '管理员还没配置 Gemini API Key'; return entry; }
+  const zh = c.sttLanguage === 'zh';
+  const prompt = '这是一段手机录音。请把录音里说的话逐字转写成文字。\n' +
+    '要求：说的是什么语言就用什么语言写' + (zh ? '，中文一律用简体中文' : '') + '；保留原话，不要总结、不要翻译、不要润色、不要补充录音里没有的内容；' +
+    '加上合适的标点，必要时分段；不要加时间戳、说话人标签或任何说明。只输出转写出来的文字本身。\n' +
+    '如果录音里没有人说话（只有安静、噪音或音乐），只输出：[无语音]';
+  const mimes = geminiMimes_(mime);
+  let r;
+  for (let i = 0; i < mimes.length; i++) {
+    r = gemini_(c.gSttModel, [{ inline_data: { mime_type: mimes[i], data: b64 } }, { text: prompt }], true);
+    if (!(r.err && r.code === 400 && /mime|format|unsupported|audio/i.test(r.err))) break;   // 格式不认就换个写法再试
+  }
+  if (r.err) { entry.status = 'error'; entry.err = '转录失败' + r.err; return entry; }
+  let t = String(r.text || '').replace(/^```[a-z]*\s*|\s*```$/g, '').trim();
+  if (/^\[?\s*无语音\s*\]?[。.]?$/.test(t) || !t) { entry.text = ''; entry.status = 'empty'; entry.err = ''; return entry; }
+  entry.text = t.replace(/\s*\[无语音\]\s*$/, '');
+  entry.status = 'ok'; entry.err = '';
+  return entry;
+}
+/* 手机录出来的格式 → Gemini 认的 MIME（第一个不认就试第二个） */
+function geminiMimes_(mime) {
+  const e = extOf_(mime);
+  if (e === 'webm') return ['audio/webm', 'audio/ogg'];
+  if (e === 'm4a') return ['audio/mp4', 'audio/aac'];
+  if (e === 'ogg') return ['audio/ogg'];
+  if (e === 'mp3') return ['audio/mp3'];
+  if (e === 'wav') return ['audio/wav'];
+  return [String(mime).split(';')[0]];
+}
+
+/* ---------------- Gemini 官方 API ---------------- */
+const SAFETY = ['HARM_CATEGORY_HARASSMENT', 'HARM_CATEGORY_HATE_SPEECH', 'HARM_CATEGORY_SEXUALLY_EXPLICIT', 'HARM_CATEGORY_DANGEROUS_CONTENT'];
+/* minThinking = true 时尽量少思考（转录不需要思考，省钱省时间） */
+function gemini_(model, parts, minThinking) {
+  model = String(model || '').replace(/^models\//, '');
+  let thinking = null;
+  if (minThinking) thinking = /^gemini-[12]\./.test(model) ? { thinkingBudget: 0 } : { thinkingLevel: 'minimal' };
+  let r = geminiOnce_(model, parts, thinking);
+  if (r.err && thinking && r.code === 400 && /think/i.test(r.err)) r = geminiOnce_(model, parts, null);   // 这个模型不支持这样设，就用默认
+  return r;
+}
+function geminiOnce_(model, parts, thinking) {
+  const k = gKey_();
+  if (!k) return { err: '：还没配置 Gemini API Key' };
+  const gen = {};
+  if (thinking) gen.thinkingConfig = thinking;
+  const payload = { contents: [{ role: 'user', parts: parts }], generationConfig: gen,
+    safetySettings: SAFETY.map(function (c) { return { category: c, threshold: 'BLOCK_ONLY_HIGH' }; }) };
+  try {
+    const r = UrlFetchApp.fetch(GEMINI_BASE + '/models/' + encodeURIComponent(model) + ':generateContent', {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true, payload: JSON.stringify(payload),
+      headers: { 'x-goog-api-key': k }
+    });
+    const code = r.getResponseCode(), txt = r.getContentText();
+    let j = null; try { j = JSON.parse(txt); } catch (e) {}
+    if (code !== 200) {
+      let msg = String((j && j.error && j.error.message) || txt).slice(0, 300);
+      if (code === 429 && /prepay|credit|billing/i.test(msg)) msg += '（Google AI Studio 的结算是预付模式时，要先充值一点余额，赠送的额度才会生效）';
+      else if (code === 429) msg += '（请求太多或额度用完，可以稍后点「重新转录」）';
+      return { code: code, err: '（' + code + '）：' + msg };
+    }
+    const cand = j && j.candidates && j.candidates[0];
+    const out = cand && cand.content && cand.content.parts ? cand.content.parts.filter(function (p) { return !p.thought; }).map(function (p) { return p.text || ''; }).join('') : '';
+    if (!out) {
+      const why = (cand && cand.finishReason) || (j && j.promptFeedback && j.promptFeedback.blockReason) || '没有返回文字';
+      if (why === 'STOP') return { code: code, text: '' };
+      return { code: code, err: '：模型没有返回文字（' + why + '）' };
+    }
+    return { code: code, text: out };
+  } catch (e) {
+    return { err: '：' + String(e && e.message || e).slice(0, 300) };
+  }
+}
+
 /* ---------------- 周摘要 ---------------- */
 /* 定时任务入口：每周日 summaryHour 点运行，给每个本周有记录的账号生成摘要 */
 function weeklyJob() {
-  if (!orKey_()) return;
+  if (!aiKey_()) return;
   const w = weekRange_(new Date());
   listByPrefix_('user:').forEach(function (u) {
     try { summarizeWeek_(u.name, w, false); } catch (e) { console.error(u.name + ': ' + e); }
@@ -346,19 +444,27 @@ function summarizeWeek_(name, w, manual) {
     '## 想法与情绪\n反复出现的想法、情绪变化\n' +
     '## 值得记住的\n几句原话或关键信息（人名、数字、日期）\n' +
     '只根据文字内容写，不要编造；转写明显错误的地方按上下文理解。\n\n---\n\n' + body;
-  const k = orKey_(), model = cfg_().summaryModel;
-  const r = UrlFetchApp.fetch(OR_BASE + '/chat/completions', {
-    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
-    headers: { Authorization: 'Bearer ' + k, 'HTTP-Referer': 'https://github.com/Emlikebot/cike', 'X-Title': 'CiKe' },
-    payload: JSON.stringify({ model: model, messages: [{ role: 'user', content: prompt }], reasoning: { effort: 'low' } })
-  });
-  const code = r.getResponseCode(); let j = null;
-  try { j = JSON.parse(r.getContentText()); } catch (e) {}
-  const text = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
-  if (code !== 200 || !text) {
-    const msg = '生成摘要失败（' + code + '）：' + String((j && j.error && (j.error.message || j.error)) || r.getContentText()).slice(0, 300);
-    if (manual) fail_(msg);
-    throw new Error(msg);
+  let text, model;
+  if (provider_() === 'gemini') {
+    model = cfg_().gSummaryModel;
+    const g = gemini_(model, [{ text: prompt }], false);
+    if (g.err || !g.text) { const msg = '生成摘要失败' + (g.err || '：没有返回文字'); if (manual) fail_(msg); throw new Error(msg); }
+    text = g.text;
+  } else {
+    model = cfg_().summaryModel;
+    const r = UrlFetchApp.fetch(OR_BASE + '/chat/completions', {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: { Authorization: 'Bearer ' + orKey_(), 'HTTP-Referer': 'https://github.com/Emlikebot/cike', 'X-Title': 'CiKe' },
+      payload: JSON.stringify({ model: model, messages: [{ role: 'user', content: prompt }], reasoning: { effort: 'low' } })
+    });
+    const code = r.getResponseCode(); let j = null;
+    try { j = JSON.parse(r.getContentText()); } catch (e) {}
+    text = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+    if (code !== 200 || !text) {
+      const msg = '生成摘要失败（' + code + '）：' + String((j && j.error && (j.error.message || j.error)) || r.getContentText()).slice(0, 300);
+      if (manual) fail_(msg);
+      throw new Error(msg);
+    }
   }
   const id = Utilities.formatDate(new Date(w.start), tz, 'yyyy-MM-dd');
   const s = { id: id, start: w.start, end: w.end, range: range, count: list.length, minutes: Math.round(list.reduce(function (a, x) { return a + (x.dur || 0); }, 0) / 60), text: String(text).trim(), model: model, auto: !manual, created: Date.now() };
@@ -447,6 +553,10 @@ function getJSON_(k) { const v = props_().getProperty(k); return v ? JSON.parse(
 function setJSON_(k, o) { props_().setProperty(k, JSON.stringify(o)); }
 function cfg_() { return Object.assign({}, DEFAULT_CFG, getJSON_('config') || {}); }
 function orKey_() { return props_().getProperty('OPENROUTER_API_KEY') || ''; }
+function gKey_() { return props_().getProperty('GEMINI_API_KEY') || ''; }
+function provider_() { return cfg_().provider === 'openrouter' ? 'openrouter' : 'gemini'; }
+function providerName_() { return provider_() === 'gemini' ? 'Gemini' : 'OpenRouter'; }
+function aiKey_() { return provider_() === 'gemini' ? gKey_() : orKey_(); }
 function getUser_(name) { return getJSON_('user:' + String(name).toLowerCase()); }
 function putUser_(u) { setJSON_('user:' + u.name.toLowerCase(), u); }
 function getInvite_(code) { return code ? getJSON_('inv:' + code) : null; }

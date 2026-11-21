@@ -848,7 +848,7 @@ function renderStore(){
 }
 function renderNotice(){
   let h = '';
-  if(A && SY.ok && !SY.ready) h = `<div class="card" style="border-color:var(--warn)"><b>⚠️ 服务器还不能转录</b><div class="muted" style="margin-top:6px;line-height:1.6">${A.user.admin ? '请到「我的 → 服务器配置」填写 OpenRouter API Key。' : '管理员还没配置 OpenRouter API Key，录音会先备份，配置好后可在记录里点「重新转录」。'}</div></div>`;
+  if(A && SY.ok && !SY.ready) h = `<div class="card" style="border-color:var(--warn)"><b>⚠️ 服务器还不能转录</b><div class="muted" style="margin-top:6px;line-height:1.6">${A.user.admin ? '请到「我的 → 管理员 → 服务器配置」填写 API Key。' : '管理员还没配置 API Key，录音会先备份，配置好后可在记录里点「重新转录」。'}</div></div>`;
   $('notice').innerHTML = h;
 }
 async function changePw(){
@@ -874,13 +874,28 @@ function renderAdmin(){
   if(!A || !A.user.admin){ box.innerHTML = ''; return; }
   const c = ADM.cfg;
   const models = ['openai/whisper-large-v3-turbo', 'openai/whisper-large-v3', 'openai/gpt-4o-mini-transcribe', 'openai/gpt-4o-transcribe'];
+  const gModels = ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+  const pv = ADM.pv || (c && c.config.provider) || 'gemini';
   const cfgHtml = !c ? `<div class="muted">加载中…</div>` : `
-    <div class="field"><label>OpenRouter API Key ${c.keySet ? `<span class="tag ok">已设置 …${esc(c.keyTail)}</span>` : '<span class="tag bad">未设置</span>'}</label>
-      <input class="input" id="cfKey" type="password" autocomplete="off" placeholder="${c.keySet ? '留空则不修改' : 'sk-or-v1-…（openrouter.ai/keys 创建）'}"></div>
-    <div class="field"><label>转录模型</label><input class="input" id="cfStt" list="sttList" value="${esc(c.config.sttModel)}" autocapitalize="off">
-      <datalist id="sttList">${models.map(m => `<option value="${m}">`).join('')}</datalist></div>
-    <div class="field"><label>转录语言（zh = 中文；留空 = 自动识别，适合中英混说）</label><input class="input" id="cfLang" value="${esc(c.config.sttLanguage)}" autocapitalize="off"></div>
-    <div class="field"><label>摘要模型</label><input class="input" id="cfSum" value="${esc(c.config.summaryModel)}" autocapitalize="off"></div>
+    <div class="field"><label>用哪家的 API</label>
+      <select class="input" id="cfProv" onchange="ADM.pv=this.value;renderAdmin()">
+        <option value="gemini" ${pv === 'gemini' ? 'selected' : ''}>Gemini 官方 API（Google AI Studio）</option>
+        <option value="openrouter" ${pv === 'openrouter' ? 'selected' : ''}>OpenRouter</option></select></div>
+    <div style="display:${pv === 'gemini' ? 'block' : 'none'}">
+      <div class="field"><label>Gemini API Key ${c.gKeySet ? `<span class="tag ok">已设置 …${esc(c.gKeyTail)}</span>` : '<span class="tag bad">未设置</span>'}</label>
+        <input class="input" id="cfGKey" type="password" autocomplete="off" placeholder="${c.gKeySet ? '留空则不修改' : 'AIza…（aistudio.google.com → Get API key 创建）'}"></div>
+      <div class="field"><label>转录模型</label><input class="input" id="cfGStt" list="gList" value="${esc(c.config.gSttModel)}" autocapitalize="off"></div>
+      <div class="field"><label>摘要模型</label><input class="input" id="cfGSum" list="gList" value="${esc(c.config.gSummaryModel)}" autocapitalize="off"></div>
+      <datalist id="gList">${gModels.map(m => `<option value="${m}">`).join('')}</datalist>
+    </div>
+    <div style="display:${pv === 'openrouter' ? 'block' : 'none'}">
+      <div class="field"><label>OpenRouter API Key ${c.keySet ? `<span class="tag ok">已设置 …${esc(c.keyTail)}</span>` : '<span class="tag bad">未设置</span>'}</label>
+        <input class="input" id="cfKey" type="password" autocomplete="off" placeholder="${c.keySet ? '留空则不修改' : 'sk-or-v1-…（openrouter.ai/keys 创建）'}"></div>
+      <div class="field"><label>转录模型</label><input class="input" id="cfStt" list="sttList" value="${esc(c.config.sttModel)}" autocapitalize="off">
+        <datalist id="sttList">${models.map(m => `<option value="${m}">`).join('')}</datalist></div>
+      <div class="field"><label>摘要模型</label><input class="input" id="cfSum" value="${esc(c.config.summaryModel)}" autocapitalize="off"></div>
+    </div>
+    <div class="field"><label>转录语言（zh = 中文，用简体字；留空 = 自动识别，适合中英混说）</label><input class="input" id="cfLang" value="${esc(c.config.sttLanguage)}" autocapitalize="off"></div>
     <div class="field"><label>每周日几点生成摘要（时区：${esc(c.config.tz)}，保存时自动改成本机时区）</label>
       <select class="input" id="cfHour">${Array.from({length:24}, (_, h) => `<option value="${h}" ${h === c.config.summaryHour ? 'selected' : ''}>${h}:00</option>`).join('')}</select></div>
     <div class="muted small" style="margin-bottom:12px">定时任务：${c.trigger.active ? '✅ ' + esc(c.trigger.text) : '❌ 未创建（点保存会自动创建）'}</div>
@@ -903,14 +918,18 @@ async function loadAdmin(){
   renderAdmin();
 }
 async function saveCfg(){
-  const set = {sttModel:$('cfStt').value, sttLanguage:$('cfLang').value, summaryModel:$('cfSum').value, summaryHour:Number($('cfHour').value)};
+  const set = {provider:$('cfProv').value, gSttModel:$('cfGStt').value, gSummaryModel:$('cfGSum').value, sttModel:$('cfStt').value, sttLanguage:$('cfLang').value, summaryModel:$('cfSum').value, summaryHour:Number($('cfHour').value)};
   try{ set.tz = Intl.DateTimeFormat().resolvedOptions().timeZone; }catch(e){}
   const k = $('cfKey').value.trim(); if(k) set.key = k;
-  try{ ADM.cfg = await api('admin.config', {token:A.token, set}); toast('配置已保存'); renderAdmin(); pull(); }
+  const g = $('cfGKey').value.trim(); if(g) set.gKey = g;
+  try{ ADM.cfg = await api('admin.config', {token:A.token, set}); ADM.pv = null; toast('配置已保存'); renderAdmin(); pull(); }
   catch(e){ toast(e.message, 3500); }
 }
 async function testKey(){
-  try{ const r = await api('admin.test', {token:A.token}); toast(`Key 可用${r.limitRemaining != null ? '，剩余额度 $' + Number(r.limitRemaining).toFixed(2) : ''}${r.usage != null ? '，已用 $' + Number(r.usage).toFixed(2) : ''}`, 3500); }
+  try{
+    const r = await api('admin.test', {token:A.token});
+    toast(r.provider === 'gemini' ? `Gemini Key 可用（${r.model}）` : `OpenRouter Key 可用${r.limitRemaining != null ? '，剩余额度 $' + Number(r.limitRemaining).toFixed(2) : ''}${r.usage != null ? '，已用 $' + Number(r.usage).toFixed(2) : ''}`, 3500);
+  }
   catch(e){ toast(e.message, 4000); }
 }
 async function newInvite(){
@@ -953,7 +972,7 @@ function showSetup(){
     <li>「部署」→「新建部署」→ 类型选「网页应用」，执行身份 <b>我</b>，访问权限 <b>任何人</b> → 部署并授权（提示未验证就点「高级 → 转至」）</li>
     <li>复制 …/exec 结尾的网址，填到这里的「服务器设置」</li>
     <li>用 <code>SETUP_CODE</code> 作邀请码注册第一个账号（管理员）</li>
-    <li>在「我的 → 管理员 → 服务器配置」填 OpenRouter API Key 并保存，会自动创建每周日生成摘要的定时任务</li>
+    <li>在「我的 → 管理员 → 服务器配置」填 Gemini API Key（或切到 OpenRouter）并保存，会自动创建每周日生成摘要的定时任务</li>
   </ol><p class="muted">以后更新代码：「部署 → 管理部署 → 铅笔 → 版本选新版本 → 部署」，网址不变。</p>`, '');
   $('infoCopy').style.display = 'block'; $('infoCopy').textContent = '复制 Code.gs'; $('infoCopy').onclick = copyScript;
 }

@@ -8,16 +8,16 @@
 - **安卓**：Capacitor 打包的 APK，GitHub Actions 自动编译，下载地址（始终最新）：
   https://github.com/Emlikebot/cike/releases/latest/download/cike.apk
 
-服务器是你 Google 账号下的 **Apps Script 网页应用**（`google-drive/Code.gs`），免费、不用自建服务器。OpenRouter API Key 只存在服务器上，不会出现在 App 代码里。
+服务器是你 Google 账号下的 **Apps Script 网页应用**（`google-drive/Code.gs`），免费、不用自建服务器。AI 默认用 **Gemini 官方 API**（也可以在 App 里切回 OpenRouter），API Key 只存在服务器上，不会出现在 App 代码里。
 
 ## 功能
 - **自动录音**：打开 App（或切回 App）自动开始录，点中间的按钮停止 / 继续。可在「我的」里关掉
 - **自动分段**：每 5 / 10 / 15 分钟自动切一段（默认 10 分钟），长时间录音不怕丢；**短于 5 秒的直接丢弃**（不保存、不上传、不转录）
 - **录完 2 分钟后才上传**：这 2 分钟里录音只在本机，列表上显示倒计时，不想要可以直接删；也可以点开某一段按「立即上传」
 - **删除**：首页和记录页每一段右上角都有「删除」，文字、本机录音、Google Drive 里的录音备份一起删，不管有没有上传过（正在上传的也会在服务器那边被丢掉）
-- **自动转录**：服务器调 OpenRouter 的语音转文字接口（默认 `openai/whisper-large-v3-turbo`，语言默认中文），文字存进 App，可搜索、编辑、复制、删除；转录失败可以点「重新转录」
+- **自动转录**：服务器把录音发给 Gemini 官方 API 逐字转写（默认 `gemini-3.5-flash-lite`，关掉思考，便宜又快；中文用简体字）；切到 OpenRouter 时用 `openai/whisper-large-v3-turbo`。文字存进 App，可搜索、编辑、复制、删除；转录失败可以点「重新转录」
 - **录音备份与每周清理**：每段录音上传时备份到 Google Drive「此刻云端/用户名/录音/年-月/」；App 本机的录音每周一自动删除上周及更早的，**只删已经备份成功的**，没备份上的会一直留着并自动重试
-- **周摘要**：每周日 21:00（可改）自动把这一周的文字发给摘要模型（默认 `~google/gemini-flash-latest`，始终指向最新的 Gemini Flash），生成「本周概览 / 每天 / 要做的事 / 想法与情绪 / 值得记住的」，App 里能看，Drive 里也存一份 `.md`。也可以随时手动生成本周或上周的摘要
+- **周摘要**：每周日 21:00（可改）自动把这一周的文字发给摘要模型（默认 `~google/gemini-flash-latest`，始终指向最新的 Gemini Flash），生成「本周概览 / 每天 / 要做的事 / 想法与情绪 / 值得记住的」（Gemini 默认用 `gemini-3.8-flash`），App 里能看，Drive 里也存一份 `.md`。也可以随时手动生成本周或上周的摘要
 - **账号**：注册需要**一次性邀请码**（管理员在 App 里生成）；登录后文字和摘要在 iPhone、安卓、Windows 之间自动同步；离线时录音先存本机，联网后自动补传
 - **防丢**：录音每 3 秒写一次本机数据库，App 被系统杀掉或闪退后再打开，会把已录的部分补上传
 
@@ -37,7 +37,7 @@
    - 复制 `…/exec` 结尾的网址
 3. **App**：打开网址 → 登录页「⚙︎ 服务器设置」填入上面的网址 → 用 `SETUP_CODE` 当邀请码注册，第一个账号就是管理员
    - 把网址填进 `index.html` 里的 `DEFAULT_SERVER` 再推送，朋友打开就不用自己填服务器
-4. **OpenRouter**：在 https://openrouter.ai/keys 创建 Key → App「我的 → 管理员 → 服务器配置」填 Key → 保存（会自动创建每周日生成摘要的定时任务，时区自动用你手机的）→ 点「测试 Key」
+4. **API Key**：在 https://aistudio.google.com 点「Get API key」创建 Gemini Key → App「我的 → 管理员 → 服务器配置」选「Gemini 官方 API」、填 Key → 保存（想用 OpenRouter 就选 OpenRouter，Key 在 https://openrouter.ai/keys 创建）（会自动创建每周日生成摘要的定时任务，时区自动用你手机的）→ 点「测试 Key」
 5. 在「管理员 → 邀请码」里给朋友生成邀请码，点「复制」把安装说明一起发过去
 
 以后改了 `Code.gs`：Apps Script「部署 → 管理部署 → 铅笔 → 版本选新版本 → 部署」，网址不变。
@@ -47,7 +47,7 @@
   - `entries.json` 全部转录文字
   - `summaries.json` 每周摘要；`周摘要/` 里每周一份 Markdown
   - `录音/YYYY-MM/` 录音备份（一直保留；在 App 里删除某一段，这里对应的录音会一起移到 Drive 回收站）
-- 账号、密码（加盐哈希）、邀请码、OpenRouter Key、配置存在 Apps Script 的「脚本属性」里
+- 账号、密码（加盐哈希）、邀请码、Gemini / OpenRouter Key、配置存在 Apps Script 的「脚本属性」里
 - 手机 / 电脑本机：IndexedDB 里缓存文字和本周的录音
 
 ## 安卓版构建
@@ -57,7 +57,7 @@
 - 图标：`icons/icon-source.png` 是原图（`scripts/draw_icon_source.py` 画的），换图标时替换它再运行 `python3 make_icons.py`
 
 ## 测试
-`test/` 里有一套端到端测试：用 Node 模拟 Apps Script 运行 `Code.gs`（OpenRouter 也是模拟的），再用 Chrome 的假麦克风跑完整流程——注册、自动录音、分段上传、转录失败重试、管理员配置、三端同步、切后台、离线补传、闪退恢复、周摘要、每周清理、邀请码。
+`test/` 里有一套端到端测试：用 Node 模拟 Apps Script 运行 `Code.gs`（Gemini 和 OpenRouter 也是模拟的），再用 Chrome 的假麦克风跑完整流程——注册、自动录音、分段上传、转录失败重试、管理员配置、三端同步、切后台、离线补传、闪退恢复、周摘要、每周清理、邀请码。
 ```bash
 npm ci && npm i --no-save playwright && npx playwright install chromium
 node test/e2e.mjs        # 需要改 e2e.mjs 里 Chrome 的 executablePath

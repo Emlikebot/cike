@@ -63,15 +63,16 @@ ok(!LOG.includes('PREFLIGHT'), '请求没有触发 CORS 预检（Apps Script 不
 // ---------- 管理员配置 ----------
 await pc.click('.tabs button[data-p=me]');
 await pc.click('#adminBox button'); await sleep(500);
-await pc.fill('#cfKey', 'sk-or-test');
+ok(await pc.inputValue('#cfProv') === 'gemini', '默认用 Gemini 官方 API');
+await pc.fill('#cfGKey', 'g-test');
 await pc.click('text=保存配置'); await sleep(600);
 const tr = triggers();
 ok(tr.length === 1 && tr[0].h === 'weeklyJob' && tr[0].day === 'SUNDAY' && tr[0].hour === 21, '保存配置后自动创建周日 21 点的定时任务：' + JSON.stringify(tr));
-ok(GAS.PropertiesService.getScriptProperties().getProperty('OPENROUTER_API_KEY') === 'sk-or-test', 'Key 存进了脚本属性');
+ok(GAS.PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY') === 'g-test', 'Gemini Key 存进了脚本属性');
 const cfgResp = await pc.evaluate(() => api('admin.config', { token: A.token }));
-ok(!JSON.stringify(cfgResp).includes('sk-or-test') && cfgResp.keyTail === 'test', '读取配置时不会返回完整 Key');
+ok(!JSON.stringify(cfgResp).includes('g-test') && cfgResp.gKeyTail === 'test', '读取配置时不会返回完整 Key');
 await pc.click('text=测试 Key'); await sleep(300);
-ok((await pc.textContent('#toast')).includes('Key 可用'), '测试 Key：' + await pc.textContent('#toast'));
+ok((await pc.textContent('#toast')).includes('Gemini Key 可用'), '测试 Key：' + await pc.textContent('#toast'));
 await pc.screenshot({ path: path.join(out, '2-admin.png'), fullPage: true });
 
 // 重新转录失败的
@@ -83,7 +84,19 @@ ok(es.find(e => e.id === first).status === 'ok', '重新转录成功：' + es.fi
 await sleep(8000);
 es = await entries(pc);
 ok(es.filter(e => e.status === 'ok').length >= 2, `配置 Key 后新分段直接转录：${es.filter(e => e.status === 'ok').length} 段成功`);
-ok(OR.stt.every(s => s.model === 'openai/whisper-large-v3-turbo' && s.language === 'zh' && s.format === 'webm'), '转录请求参数：' + JSON.stringify(OR.stt[OR.stt.length - 1]));
+ok(OR.stt.length === 0 && OR.gem.length >= 3, '转录走的是 Gemini 官方 API，没有调用 OpenRouter');
+const g0 = OR.gem[OR.gem.length - 1];
+ok(g0.model === 'gemini-3.5-flash-lite' && g0.mime === 'audio/webm' && g0.thinking && g0.thinking.thinkingLevel === 'minimal' && g0.prompt.includes('简体中文'), '转录请求参数：' + JSON.stringify({ ...g0, prompt: undefined }));
+// Gemini 不认 webm 时自动换 audio/ogg 再试
+OR.rejectWebm = true;
+const rr = await pc.evaluate(async () => (await api('retry', { token: A.token, id: [...E.values()].find(e => e.status === 'ok').id })).entry);
+OR.rejectWebm = false;
+ok(rr.status === 'ok' && OR.gem[OR.gem.length - 1].mime === 'audio/ogg', '格式不被接受时自动换一种格式重试');
+// 切到 OpenRouter 也还能用
+await pc.evaluate(() => api('admin.config', { token: A.token, set: { provider: 'openrouter', key: 'sk-or-test' } }));
+const ro = await pc.evaluate(async () => (await api('retry', { token: A.token, id: [...E.values()].find(e => e.status === 'ok').id })).entry);
+ok(ro.status === 'ok' && ro.model === 'openai/whisper-large-v3-turbo' && OR.stt.length === 1, '切到 OpenRouter 后用 Whisper 转录');
+await pc.evaluate(() => api('admin.config', { token: A.token, set: { provider: 'gemini' } }));
 
 // 停止
 await pc.click('.tabs button[data-p=now]');
@@ -157,10 +170,10 @@ ok((await entries(ph)).length === beforeReload + 1, '录音中途 App 被关掉�
 await ph.evaluate(() => stopRec('test')); await sleep(2000);
 
 // ---------- 短于 5 秒的不保存 ----------
-const nShort = (await recs(ph)).length, upShort = OR.stt.length;
+const nShort = (await recs(ph)).length, upShort = OR.gem.length;
 await ph.evaluate(() => startRec()); await sleep(3000);
 await ph.evaluate(() => stopRec('test')); await sleep(2000);
-ok((await recs(ph)).length === nShort && OR.stt.length === upShort, '短于 5 秒的录音：不保存、不上传、不转录');
+ok((await recs(ph)).length === nShort && OR.gem.length === upShort, '短于 5 秒的录音：不保存、不上传、不转录');
 
 // ---------- 删除：文字 + 本机录音 + Drive 备份一起删 ----------
 const st = async () => (await (await fetch('http://127.0.0.1:8787/__state')).json());
@@ -185,18 +198,18 @@ ok(race.deleted && (await st()).files.length === f0, '上传转录途中被删�
 const dl = await device('Delay', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140 Safari/537.36', { seg: 10, delay: 4, auto: false });
 await dl.fill('#aUser', '小明'); await dl.fill('#aPass', 'secret12'); await dl.click('#aBtn');
 await dl.waitForSelector('#auth', { state: 'hidden' }); await sleep(800);
-let sttN = OR.stt.length;
+let sttN = OR.gem.length;
 await dl.evaluate(() => startRec()); await sleep(6500); await dl.evaluate(() => stopRec('test')); await sleep(1200);
-ok((await recs(dl)).filter(r => r.status === 'pending').length === 1 && OR.stt.length === sttN, '刚录完：先存在本机，没有马上上传');
+ok((await recs(dl)).filter(r => r.status === 'pending').length === 1 && OR.gem.length === sttN, '刚录完：先存在本机，没有马上上传');
 ok((await dl.textContent('#todayList')).includes('秒后上传'), '列表显示「X 秒后上传」：' + (await dl.textContent('#todayList .tag')));
 await sleep(4500);
-ok((await recs(dl)).filter(r => r.status === 'uploaded').length === 1 && OR.stt.length === sttN + 1, '等待时间到了自动上传转录');
+ok((await recs(dl)).filter(r => r.status === 'uploaded').length === 1 && OR.gem.length === sttN + 1, '等待时间到了自动上传转录');
 // 等待期间删除：完全不上传
-sttN = OR.stt.length; const f1 = (await st()).files.length;
+sttN = OR.gem.length; const f1 = (await st()).files.length;
 await dl.evaluate(() => startRec()); await sleep(6500); await dl.evaluate(() => stopRec('test')); await sleep(1200);
 const pid = (await recs(dl)).find(r => r.status === 'pending').id;
 await dl.evaluate(id => delEnt(id), pid); await sleep(5000);
-ok(OR.stt.length === sttN && (await st()).files.length === f1 && !(await recs(dl)).find(r => r.id === pid), '等待上传时删掉：不上传、不转录、Drive 里也没有');
+ok(OR.gem.length === sttN && (await st()).files.length === f1 && !(await recs(dl)).find(r => r.id === pid), '等待上传时删掉：不上传、不转录、Drive 里也没有');
 await dl.screenshot({ path: path.join(out, '8-delay.png') });
 
 // ---------- 周摘要 ----------
@@ -204,7 +217,7 @@ await pc.click('.tabs button[data-p=sum]');
 await pc.click('text=现在生成本周摘要'); await sleep(800);
 const sums = await pc.evaluate(() => [...SUM.values()]);
 ok(sums.length === 1 && sums[0].text.includes('本周概览'), '手动生成本周摘要');
-ok(OR.chat[0].prompt.includes('测试转录'), '摘要提示词里带上了这周的文字');
+ok(OR.chat[0].prompt.includes('Gemini转录') && OR.chat[0].model === 'gemini-3.8-flash', '摘要用 Gemini（gemini-3.8-flash），提示词里带上了这周的文字');
 await pc.screenshot({ path: path.join(out, '4-summary.png'), fullPage: true });
 GAS.weeklyJob();
 ok(OR.chat.length === 2, '定时任务 weeklyJob 运行，为有记录的账号生成摘要');
