@@ -16,14 +16,14 @@
  *
  * 以后改了代码：「部署」→「管理部署」→ 铅笔 → 版本选「新版本」→ 部署（网址不变）
  *
- * 数据位置：你 Google Drive 的「此刻云端」文件夹，每个账号一个子文件夹：
+ * 数据位置：你 Google Drive 的「即刻云端」文件夹，每个账号一个子文件夹：
  *   entries.json   全部转录文字
  *   summaries.json 每周摘要
  *   录音/YYYY-MM/  录音文件备份（App 本机的录音每周清理，这里一直保留；在 App 里删除某一段时，这里的录音也会一起删到回收站）
  * 账号、密码（加盐哈希）、邀请码、Gemini / OpenRouter Key 存在本脚本的「脚本属性」里。
  */
 const SETUP_CODE = '改成你的管理员初始邀请码';
-const ROOT_FOLDER = '此刻云端';
+const ROOT_FOLDER = '即刻云端';
 const TOKEN_DAYS = 365;
 const HASH_ROUNDS = 400;
 const OR_BASE = 'https://openrouter.ai/api/v1';

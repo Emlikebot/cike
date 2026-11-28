@@ -2,7 +2,7 @@
   "name": "cike",
   "version": "1.0.0",
   "private": true,
-  "description": "此刻：iPhone / Windows 用 PWA，安卓用 Capacitor 打包成 APK",
+  "description": "即刻：iPhone / Windows 用 PWA，安卓用 Capacitor 打包成 APK",
   "scripts": {
     "build:www": "node scripts/build-www.mjs"
   },

@@ -738,7 +738,7 @@ function renderEnt(first){
   if(audioUrl){ URL.revokeObjectURL(audioUrl); audioUrl = null; }
   let audio = '';
   if(r && r.blob && r.status !== 'recording'){ audioUrl = URL.createObjectURL(r.blob); audio = `<audio controls preload="metadata" src="${audioUrl}"></audio>`; }
-  const backup = (x.audio && x.audio.fileId) || (r && r.driveId) ? '录音已备份到 Google Drive「此刻云端」' + (r && r.blob ? '，本机副本会在下周一自动清理' : '') : r && r.blob ? '录音还在本机，上传后会备份到 Google Drive' : '';
+  const backup = (x.audio && x.audio.fileId) || (r && r.driveId) ? '录音已备份到 Google Drive「即刻云端」' + (r && r.blob ? '，本机副本会在下周一自动清理' : '') : r && r.blob ? '录音还在本机，上传后会备份到 Google Drive' : '';
   let body = `<div class="row between"><h2 style="margin:0">${dlabel(x.t)} ${hm(x.t)}</h2>${tag}</div>
     <div class="muted" style="margin:6px 0 10px">${x.dur ? fmtDur(x.dur) + ' · ' : ''}${esc(x.device || '')}${x.model ? ' · ' + esc(x.model) : ''}</div>${audio}
     <div class="muted small" style="margin-bottom:12px">${backup}</div>`;

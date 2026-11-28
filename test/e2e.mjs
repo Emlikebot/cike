@@ -266,7 +266,7 @@ GAS.weeklyJob();
 ok(OR.chat.length === 2, '定时任务 weeklyJob 运行，为有记录的账号生成摘要');
 await ph.evaluate(() => pull()); await sleep(600);
 ok((await ph.evaluate(() => SUM.size)) === 1, '摘要同步到手机');
-const mdFiles = [...GAS.DriveApp.getFoldersByName('此刻云端').next().folders[0].folders].map(f => f.name);
+const mdFiles = [...GAS.DriveApp.getFoldersByName('即刻云端').next().folders[0].folders].map(f => f.name);
 ok(mdFiles.includes('周摘要') && mdFiles.includes('录音'), 'Drive 里有 录音/ 和 周摘要/ 文件夹：' + mdFiles);
 
 // ---------- 每周清理 ----------
