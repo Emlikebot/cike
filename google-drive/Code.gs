@@ -1,5 +1,5 @@
 /**
- * 此刻 · 服务器（Google Apps Script）
+ * 即刻 · 服务器（Google Apps Script）
  * 负责：账号与邀请码、接收录音 → 备份到 Google Drive → 调 Gemini 官方 API（或 OpenRouter）转录成文字、三端文字同步、每周日自动生成一周摘要。
  *
  * 只需管理员部署一次：
@@ -41,7 +41,7 @@ const DEFAULT_CFG = {
 
 /* ---------------- 入口 ---------------- */
 function doGet() {
-  return json_({ ok: true, app: 'cike', msg: '此刻服务器运行中' });
+  return json_({ ok: true, app: 'cike', msg: '即刻服务器运行中' });
 }
 
 function doPost(e) {
@@ -361,6 +361,7 @@ function geminiMimes_(mime) {
   const e = extOf_(mime);
   if (e === 'webm') return ['audio/webm', 'audio/ogg'];
   if (e === 'm4a') return ['audio/mp4', 'audio/aac'];
+  if (e === 'aac') return ['audio/aac'];
   if (e === 'ogg') return ['audio/ogg'];
   if (e === 'mp3') return ['audio/mp3'];
   if (e === 'wav') return ['audio/wav'];
@@ -436,7 +437,7 @@ function summarizeWeek_(name, w, manual) {
   }).join('\n\n');
   if (body.length > 600000) body = body.slice(0, 600000) + '\n\n（后面的内容太长，已截断）';
   const range = Utilities.formatDate(new Date(w.start), tz, 'yyyy年M月d日') + ' – ' + Utilities.formatDate(new Date(w.end - 1), tz, 'M月d日');
-  const prompt = '下面是我在 ' + range + ' 这一周用「此刻」录下的语音转写文字（自动转写，可能有错别字和口语重复），按时间排列。\n' +
+  const prompt = '下面是我在 ' + range + ' 这一周用「即刻」录下的语音转写文字（自动转写，可能有错别字和口语重复），按时间排列。\n' +
     '请用简体中文帮我写一份周摘要，Markdown 格式，结构如下：\n' +
     '## 本周概览\n3–5 句话概括这一周\n' +
     '## 每天\n每天一个小标题（如「周一 11-17」），用 2–4 个要点写这天的主要内容；没有记录的天跳过\n' +
@@ -584,7 +585,8 @@ function extOf_(mime) {
   mime = String(mime || '').toLowerCase();
   if (mime.indexOf('webm') >= 0) return 'webm';
   if (mime.indexOf('ogg') >= 0) return 'ogg';
-  if (mime.indexOf('mp4') >= 0 || mime.indexOf('m4a') >= 0 || mime.indexOf('aac') >= 0) return 'm4a';
+  if (mime.indexOf('mp4') >= 0 || mime.indexOf('m4a') >= 0) return 'm4a';
+  if (mime.indexOf('aac') >= 0) return 'aac';   // 安卓 App 后台录音（AAC / ADTS）
   if (mime.indexOf('mpeg') >= 0 || mime.indexOf('mp3') >= 0) return 'mp3';
   if (mime.indexOf('wav') >= 0) return 'wav';
   return 'webm';

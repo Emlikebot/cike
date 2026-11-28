@@ -3,13 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<title>此刻</title>
-<meta name="description" content="此刻：打开就录音，自动转成文字，每周自动生成摘要。">
+<title>即刻</title>
+<meta name="description" content="即刻：打开就录音，自动转成文字，每周自动生成摘要。">
 <meta name="theme-color" content="#0f1115">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="此刻">
+<meta name="apple-mobile-web-app-title" content="即刻">
 <meta name="format-detection" content="telephone=no">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
@@ -154,9 +154,9 @@ audio{width:100%;margin:8px 0 4px}
 <body>
 <!--NATIVE_SCRIPTS-->
 <div id="app">
-  <!-- 此刻 -->
+  <!-- 即刻 -->
   <section class="page active" id="p-now">
-    <div class="head"><h1>此刻</h1><span class="dot" id="syncDot"></span></div>
+    <div class="head"><h1>即刻</h1><span class="dot" id="syncDot"></span></div>
     <div class="card rec">
       <div class="orb" id="orb" onclick="toggleRec()">
         <div class="ring"></div><div class="ring2"></div>
@@ -217,7 +217,7 @@ audio{width:100%;margin:8px 0 4px}
       <h2>安装到各设备</h2>
       <div class="guide muted">
         <b style="color:var(--text)">iPhone</b>：用 Safari 打开 <span id="siteUrl"></span> → 分享 → 添加到主屏幕。<br>
-        <b style="color:var(--text)">Windows</b>：用 Edge 或 Chrome 打开同一网址 → 地址栏右侧「安装此刻」。想开机就录，可在 <code>edge://apps</code> 里勾选「登录时启动」。<br>
+        <b style="color:var(--text)">Windows</b>：用 Edge 或 Chrome 打开同一网址 → 地址栏右侧「安装即刻」。想开机就录，可在 <code>edge://apps</code> 里勾选「登录时启动」。<br>
         <b style="color:var(--text)">安卓</b>：下载安装 APK（见 README），也可以用 Chrome 打开网址 → 添加到主屏幕。
       </div>
     </div>
@@ -226,7 +226,7 @@ audio{width:100%;margin:8px 0 4px}
 </div>
 
 <nav class="tabs"><div class="in">
-  <button class="on" data-p="now" onclick="go('now')"><span class="i">◉</span><span>此刻<span id="tabRec"></span></span></button>
+  <button class="on" data-p="now" onclick="go('now')"><span class="i">◉</span><span>即刻<span id="tabRec"></span></span></button>
   <button data-p="list" onclick="go('list')"><span class="i">☰</span>记录</button>
   <button data-p="sum" onclick="go('sum')"><span class="i">✦</span>摘要</button>
   <button data-p="me" onclick="go('me')"><span class="i">◎</span>我的</button>
@@ -236,7 +236,7 @@ audio{width:100%;margin:8px 0 4px}
 <div id="auth">
   <div class="box">
     <img class="logo" src="icons/icon-192.png" alt="">
-    <div style="text-align:center;font-size:26px;font-weight:700;letter-spacing:2px">此刻</div>
+    <div style="text-align:center;font-size:26px;font-weight:700;letter-spacing:2px">即刻</div>
     <div class="muted" style="text-align:center;margin-top:6px">打开就录，自动成文</div>
     <div class="seg"><button class="on" id="tabLogin" onclick="authMode('login')">登录</button><button id="tabReg" onclick="authMode('register')">注册</button></div>
     <div class="field"><label>用户名</label><input class="input" id="aUser" autocomplete="username" autocapitalize="off"></div>
@@ -389,6 +389,7 @@ function pickMime(){
 }
 async function startRec(){
   if(!A || R.state === 'rec' || R.state === 'starting') return;
+  if(useBG()) return bgStart();
   if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder){ R.state = 'unsupported'; renderRec(); return; }
   R.state = 'starting'; renderRec();
   try{
@@ -432,6 +433,7 @@ function rotate(){
   renderRec();
 }
 function stopRec(why){
+  if(R.native){ bgStop(); return; }
   clearTimeout(R.rotT);
   const mr = R.mr, cur = R.cur, stream = R.stream;
   R.mr = null; R.cur = null; R.stream = null;
@@ -512,9 +514,10 @@ function renderRec(){
   $('tabRec').innerHTML = on ? '<span class="recdot"></span>' : '';
   let s;
   if(!A) s = '登录后开始';
+  else if(on && R.native) s = `正在录音 · 每 ${OPT.seg} 分钟自动分段转录<br>切到后台、锁屏也会继续录（通知栏能看到）`;
   else if(on) s = `正在录音 · 第 ${R.seg} 段 · 每 ${OPT.seg} 分钟自动分段转录` + (isMobile ? '<br>锁屏或切到其他 App 会暂停，回来自动继续' : '');
   else if(R.state === 'starting') s = '正在打开麦克风…';
-  else if(R.state === 'denied') s = '<span style="color:var(--bad)">没有麦克风权限</span><br>' + (isIOS ? '设置 → Safari → 麦克风 → 允许，然后点上面的按钮' : isNative() ? '系统设置 → 应用 → 此刻 → 权限 → 麦克风' : '点地址栏左边的图标允许麦克风');
+  else if(R.state === 'denied') s = '<span style="color:var(--bad)">没有麦克风权限</span><br>' + (isIOS ? '设置 → Safari → 麦克风 → 允许，然后点上面的按钮' : isNative() ? '系统设置 → 应用 → 即刻 → 权限 → 麦克风' : '点地址栏左边的图标允许麦克风');
   else if(R.state === 'unsupported') s = '这个浏览器不支持录音，请用 Safari / Chrome / Edge';
   else if(R.state === 'error') s = '打开麦克风失败：' + esc(R.err) + '<br>点上面的按钮重试';
   else s = OPT.auto ? '已停止 · 点上面的按钮继续录' : '点上面的按钮开始录音';
@@ -940,7 +943,7 @@ async function newInvite(){
 function shareInvite(code){
   showInfo('邀请码 ' + code, `<p>把下面这段发给朋友：</p><p class="muted" style="white-space:pre-wrap">${esc(inviteText(code))}</p>`, inviteText(code));
 }
-const inviteText = code => `「此刻」邀请码：${code}\niPhone：Safari 打开 ${SITE} → 分享 → 添加到主屏幕\nWindows：Edge 打开 ${SITE} → 安装\n安卓：下载安装 https://github.com/${REPO}/releases/latest/download/cike.apk\n打开后点「注册」，填用户名、密码和邀请码即可。`;
+const inviteText = code => `「即刻」邀请码：${code}\niPhone：Safari 打开 ${SITE} → 分享 → 添加到主屏幕\nWindows：Edge 打开 ${SITE} → 安装\n安卓：下载安装 https://github.com/${REPO}/releases/latest/download/cike.apk\n打开后点「注册」，填用户名、密码和邀请码即可。`;
 async function delInvite(code){ if(!confirm('删除邀请码 ' + code + '？')) return; try{ await api('invite.delete', {token:A.token, code}); ADM.invites = ADM.invites.filter(i => i.code !== code); renderAdmin(); }catch(e){ toast(e.message); } }
 async function resetPw(name){
   if(!confirm(`重置 ${name} 的密码？`)) return;
@@ -1011,7 +1014,7 @@ async function saveServer(){
   $('srvErr').textContent = '测试中…';
   try{
     const r = await api('ping', {}, url);
-    if(r.app !== 'cike') throw new Error('这个网址不是「此刻」的服务器');
+    if(r.app !== 'cike') throw new Error('这个网址不是「即刻」的服务器');
     localStorage.setItem(SRV_KEY, url); if(A){ A.server = url; saveJ(AUTH_KEY, A); }
     closeSheet('mSrv'); toast(r.setup ? '连接成功！请用 SETUP_CODE 注册管理员账号' : '连接成功');
     if(r.setup) authMode('register'); else authMode(aMode);
@@ -1030,21 +1033,81 @@ function go(p){
 }
 function renderAll(){ renderRec(); renderToday(); renderSummaries(); renderSync(); renderNotice(); if(curPage === 'list') renderList(); if(curPage === 'me') renderMe(); }
 
-/* 前后台切换：手机上切到后台先把这段录音存好，回来自动继续 */
+/* 前后台切换：安卓 App 切到后台继续录；网页版手机上切到后台先把这段录音存好，回来自动继续 */
 let hiddenAt = 0;
 function onHide(){
   hiddenAt = Date.now();
-  if(isMobile && (R.state === 'rec' || R.state === 'starting')) stopRec('bg');
+  if(isMobile && !useBG() && (R.state === 'rec' || R.state === 'starting')) stopRec('bg');
   wake();
 }
-function onShow(){
+async function onShow(){
   if(!A) return;
   wake();
+  if(useBG()){ try{ bgSync(await BG.status()); }catch(e){} bgImport(); }
   if(OPT.auto && R.state !== 'rec' && R.state !== 'starting' && R.state !== 'denied') startRec();
   if(Date.now() - hiddenAt > 5000){ renderAll(); pull(); kickUpload(); cleanupAudio(false); }
 }
 document.addEventListener('visibilitychange', () => document.hidden ? onHide() : onShow());
-window.addEventListener('pagehide', () => { if(isMobile && R.state === 'rec') stopRec('bg'); });
+window.addEventListener('pagehide', () => { if(isMobile && !useBG() && R.state === 'rec') stopRec('bg'); });
+
+/* ========== 安卓后台录音：原生前台服务录音（通知栏常驻），录完的分段再导入上传队列 ========== */
+const BG = (() => { try{ return isNative() && window.Capacitor && Capacitor.registerPlugin ? Capacitor.registerPlugin('BgRecorder') : null; }catch(e){ return null; } })();
+let bgOK = true;                                   // 原生插件不可用时退回网页录音
+const useBG = () => !!BG && bgOK;
+let bgMeterT = null, bgImporting = false;
+async function bgStart(){
+  R.state = 'starting'; renderRec();
+  try{ bgSync(await BG.start({segSec:Math.round(OPT.seg * 60)})); }
+  catch(e){
+    if(e && e.code === 'UNIMPLEMENTED'){ bgOK = false; R.state = 'idle'; return startRec(); }
+    R.state = e && e.code === 'denied' ? 'denied' : 'error'; R.err = e && e.message || String(e); renderRec();
+  }
+}
+function bgSync(s){
+  if(s && s.recording){
+    R.native = true; R.state = 'rec'; R.sessionStart = s.sessionStart || Date.now();
+    if(!bgMeterT) bgMeterT = setInterval(bgMeter, 200);
+  } else if(R.native){
+    R.native = false; if(R.state === 'rec' || R.state === 'starting') R.state = 'idle';
+    clearInterval(bgMeterT); bgMeterT = null; $('orb').style.setProperty('--lv', 0);
+  } else if(R.state === 'starting') R.state = s && s.error ? 'error' : 'idle', R.err = s && s.error || '';
+  renderRec();
+}
+async function bgMeter(){
+  if(document.hidden || !R.native) return;
+  try{ const s = await BG.status(); if(!s.recording){ bgSync(s); bgImport(); return; } $('orb').style.setProperty('--lv', Math.min(1, s.level * 2.2).toFixed(3)); }catch(e){}
+}
+async function bgStop(){
+  try{ bgSync(await BG.stop()); }catch(e){ bgSync({recording:false}); }
+  bgImport();
+}
+function b64Blob(b64, type){
+  const bin = atob(b64), u = new Uint8Array(bin.length);
+  for(let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return new Blob([u], {type});
+}
+/* 把原生录好的分段搬进上传队列（短于 5 秒的直接丢掉），搬完删掉原生那边的文件 */
+async function bgImport(){
+  if(!useBG() || bgImporting || !A) return;
+  bgImporting = true;
+  try{
+    const {files} = await BG.list();
+    for(const f of files){
+      const id = 'a' + f.start, dur = (f.end - f.start) / 1000;
+      if(dur >= MIN_SEC && f.size >= 2000 && !RECS.has(id) && !E.has(id)){
+        const {data} = await BG.read({name:f.name});
+        const blob = b64Blob(data, 'audio/aac');
+        const rec = {id, t:f.start, dur, mime:'audio/aac', device:deviceName(), status:'pending', blob, size:blob.size, tries:0, readyAt:f.end + UPLOAD_DELAY};
+        await DB.put('recs', rec); RECS.set(id, rec);
+        setTimeout(kickUpload, Math.max(0, rec.readyAt - Date.now()) + 500);
+      }
+      await BG.remove({name:f.name});
+    }
+  }catch(e){}
+  bgImporting = false;
+  renderLists(); renderStore();
+}
+setInterval(() => { if(R.native) bgImport(); }, 30000);
 
 /* ========== 安卓原生（Capacitor） ========== */
 const NP = n => isNative() && (window[n] || null);
@@ -1087,7 +1150,8 @@ async function boot(){
   renderAll();
   if(!A){ showAuth(); return; }
   await recover();
-  if(OPT.auto && !document.hidden) startRec();
+  if(useBG()){ try{ bgSync(await BG.status()); }catch(e){ if(e && e.code === 'UNIMPLEMENTED') bgOK = false; } await bgImport(); }
+  if(OPT.auto && !document.hidden && R.state !== 'rec') startRec();
   cleanupAudio(false);
   pull(); kickUpload();
 }

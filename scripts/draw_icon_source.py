@@ -1,4 +1,4 @@
-"""画「此刻」原始图标 icons/icon-source.png（1024×1024）。需要 Noto Serif CJK 字体；换图标时直接替换 icon-source.png 再跑 make_icons.py 即可。"""
+"""画「即刻」原始图标 icons/icon-source.png（1024×1024）。需要 Noto Serif CJK 字体；换图标时直接替换 icon-source.png 再跑 make_icons.py 即可。"""
 from PIL import Image, ImageDraw, ImageFont
 import os, sys
 
@@ -26,7 +26,7 @@ for y in range(S):
     d.line([(0, y), (S, y)], fill=tuple(int(top[i] + (bot[i] - top[i]) * t) for i in range(3)))
 
 f = sc_font(320)
-text = "此刻"
+text = "即刻"
 bb = d.textbbox((0, 0), text, font=f)
 w, h = bb[2] - bb[0], bb[3] - bb[1]
 x, y = (S - w) / 2 - bb[0], (S - h) / 2 - bb[1] + 20

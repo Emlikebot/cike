@@ -51,7 +51,14 @@ jobs:
           M=android/app/src/main/AndroidManifest.xml
           sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#&\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />#' "$M"
           grep -q RECORD_AUDIO "$M" || { echo "没能加上麦克风权限"; cat "$M"; exit 1; }
-          grep -n "uses-permission" "$M"
+          # 后台录音：前台服务（通知栏常驻）+ 原生录音插件
+          sed -i 's#<uses-permission android:name="android.permission.RECORD_AUDIO" />#&\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.WAKE_LOCK" />#' "$M"
+          sed -i 's#</application>#    <service android:name=".RecorderService" android:exported="false" android:foregroundServiceType="microphone" />\n    </application>#' "$M"
+          grep -q 'RecorderService' "$M" || { echo "没能加上录音服务"; cat "$M"; exit 1; }
+          J=android/app/src/main/java/com/emlikebot/cike
+          cp android-src/*.java "$J/"
+          ls "$J"
+          grep -n "uses-permission\|service" "$M"
           sed -i "s/versionCode 1$/versionCode $BUILD/; s/versionName \"1.0\"/versionName \"1.$BUILD\"/" android/app/build.gradle
           grep -n "versionCode\|versionName" android/app/build.gradle
 
@@ -76,7 +83,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-${{ github.run_number }}
-          name: 此刻 安卓版 1.${{ github.run_number }}
+          name: 即刻 安卓版 1.${{ github.run_number }}
           body: |
             手机浏览器打开下面的 cike.apk 下载安装即可（首次安装需允许“安装未知应用”）。
             之后有新版本，App 的「我的」页面会提示更新；直接覆盖安装即可。

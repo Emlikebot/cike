@@ -212,6 +212,49 @@ await dl.evaluate(id => delEnt(id), pid); await sleep(5000);
 ok(OR.gem.length === sttN && (await st()).files.length === f1 && !(await recs(dl)).find(r => r.id === pid), '等待上传时删掉：不上传、不转录、Drive 里也没有');
 await dl.screenshot({ path: path.join(out, '8-delay.png') });
 
+// ---------- 安卓 App：原生后台录音（这里用假的原生插件模拟） ----------
+const anCtx = await browser.newContext({ viewport: { width: 400, height: 860 } });
+await anCtx.addInitScript(([api]) => {
+  localStorage.setItem('cike-server', api); localStorage.setItem('cike-opt', JSON.stringify({ seg: 10, delay: 0 }));
+  window.confirm = () => true;
+  const bg = window.__bg = { rec: false, ss: 0, seg: 0, files: [], calls: [] };
+  window.Capacitor = { isNativePlatform: () => true, registerPlugin: () => ({
+    start: async o => { bg.calls.push('start'); bg.rec = true; bg.ss = bg.seg = Date.now(); return { recording: true, sessionStart: bg.ss }; },
+    stop: async () => { bg.calls.push('stop'); if (bg.rec) bg.files.push({ name: bg.seg + '_' + Date.now() + '.aac', start: bg.seg, end: Date.now(), size: 9000 }); bg.rec = false; return { recording: false }; },
+    status: async () => ({ recording: bg.rec, sessionStart: bg.ss, level: 0.3 }),
+    list: async () => ({ files: bg.files.slice() }),
+    read: async () => ({ data: btoa('x'.repeat(9000)) }),
+    remove: async ({ name }) => { bg.files = bg.files.filter(f => f.name !== name); }
+  }) };
+}, [API]);
+const an = await anCtx.newPage();
+an.on('pageerror', e => { console.log('[Android] PAGE ERROR', e.message); fails++; });
+await an.goto('http://127.0.0.1:8000/');
+await an.fill('#aUser', '小明'); await an.fill('#aPass', 'secret12'); await an.click('#aBtn');
+await an.waitForSelector('#auth', { state: 'hidden' }); await sleep(1200);
+ok(await an.evaluate(() => R.state === 'rec' && R.native && __bg.rec), '安卓 App 打开后用原生后台录音自动开始');
+ok((await an.textContent('#rstat')).includes('切到后台、锁屏也会继续录'), '首页提示：' + (await an.textContent('#rstat')));
+await an.evaluate(() => { Object.defineProperty(document, 'hidden', { get: () => true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
+await sleep(800);
+ok(await an.evaluate(() => R.state === 'rec' && __bg.rec && !__bg.calls.includes('stop')), '切到后台：录音继续，没有停止');
+// 后台期间自动分好的两段：一段 8 秒、一段 3 秒
+const gN = OR.gem.length;
+await an.evaluate(() => { const t = Date.now(); __bg.files.push({ name: (t - 20000) + '_' + (t - 12000) + '.aac', start: t - 20000, end: t - 12000, size: 9000 }, { name: (t - 11000) + '_' + (t - 8000) + '.aac', start: t - 11000, end: t - 8000, size: 4000 }); });
+await an.evaluate(() => { Object.defineProperty(document, 'hidden', { get: () => false, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
+await sleep(2500);
+ok(await an.evaluate(() => __bg.files.length === 0 && R.state === 'rec'), '回到前台：后台录好的分段已导入，录音还在继续');
+const anE = await an.evaluate(() => [...E.values()].filter(e => e.device === '安卓 App'));
+ok(anE.length === 1 && anE[0].status === 'ok' && Math.round(anE[0].dur) === 8, '8 秒那段上传转录了，3 秒那段被丢掉：' + anE.length + ' 段');
+ok(OR.gem.length === gN + 1 && OR.gem[OR.gem.length - 1].mime === 'audio/aac', '安卓录音以 audio/aac 发给 Gemini');
+const drv = (await (await fetch('http://127.0.0.1:8787/__state')).json()).files.filter(f => f.name.endsWith('.aac'));
+ok(drv.length === 1, 'Drive 备份文件扩展名是 .aac');
+await sleep(5200);
+await an.click('#orb'); await sleep(1500);
+ok(await an.evaluate(() => R.state === 'idle' && !R.native && __bg.calls.includes('stop')), '点停止：原生录音停止');
+await sleep(1500);
+ok((await an.evaluate(() => [...E.values()].filter(e => e.device === '安卓 App').length)) === 2, '停止后最后一段也导入并上传了');
+await an.screenshot({ path: path.join(out, '9-android.png') });
+
 // ---------- 周摘要 ----------
 await pc.click('.tabs button[data-p=sum]');
 await pc.click('text=现在生成本周摘要'); await sleep(800);

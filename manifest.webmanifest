@@ -1,7 +1,7 @@
 {
-  "name": "此刻",
-  "short_name": "此刻",
-  "description": "此刻：打开就录音，自动转成文字，每周自动生成摘要。",
+  "name": "即刻",
+  "short_name": "即刻",
+  "description": "即刻：打开就录音，自动转成文字，每周自动生成摘要。",
   "lang": "zh-CN",
   "start_url": "./",
   "scope": "./",
