@@ -71,11 +71,14 @@ jobs:
           KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
         run: |
-          KS=android-signing/cike.jks; PASS=cike-2026-key
-          if [ -n "$KS_B64" ]; then echo "$KS_B64" | base64 -d > /tmp/release.jks; KS=/tmp/release.jks; PASS="$KS_PASS"; fi
+          # 签名密钥只存在仓库 Secrets 里，没设置就直接停，不发布
+          if [ -z "$KS_B64" ] || [ -z "$KS_PASS" ]; then echo "::error::还没设置 ANDROID_KEYSTORE_B64 / ANDROID_KEYSTORE_PASS"; exit 1; fi
+          KS="$RUNNER_TEMP/release.p12"
+          printf %s "$KS_B64" | base64 -di > "$KS"
           BT="$ANDROID_HOME/build-tools/36.0.0"
           "$BT/zipalign" -f -p 4 android/app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
-          "$BT/apksigner" sign --ks "$KS" --ks-pass "pass:$PASS" --key-pass "pass:$PASS" --out cike.apk aligned.apk
+          "$BT/apksigner" sign --ks "$KS" --ks-type PKCS12 --ks-pass env:KS_PASS --out cike.apk aligned.apk
+          rm -f "$KS"
           "$BT/apksigner" verify --print-certs cike.apk | head -3
           ls -la cike.apk
 
@@ -87,6 +90,7 @@ jobs:
           body: |
             手机浏览器打开下面的 cike.apk 下载安装即可（首次安装需允许“安装未知应用”）。
             之后有新版本，App 的「我的」页面会提示更新；直接覆盖安装即可。
+            从 1.6 或更早的版本升级：签名密钥换过，需要先卸载旧版再安装（只需一次）。
             提交：${{ github.sha }}
           files: cike.apk
           make_latest: true

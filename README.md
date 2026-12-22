@@ -52,9 +52,9 @@
 - 手机 / 电脑本机：IndexedDB 里缓存文字和本周的录音
 
 ## 安卓版构建
-推送到 main 后，`.github/workflows/android.yml` 会：`npm ci` → `scripts/build-www.mjs`（把网页和 Capacitor 脚本打包进 `www/`）→ `npx cap add android` → 覆盖 `android-res/` 里的图标和启动图 → 给 `AndroidManifest.xml` 加上麦克风权限 → `gradlew assembleRelease` → 用 `android-signing/cike.jks` 签名 → 发布到 Releases。
+推送到 main 后，`.github/workflows/android.yml` 会：`npm ci` → `scripts/build-www.mjs`（把网页和 Capacitor 脚本打包进 `www/`）→ `npx cap add android` → 覆盖 `android-res/` 里的图标和启动图 → 给 `AndroidManifest.xml` 加上麦克风权限 → `gradlew assembleRelease` → 用仓库 Secrets 里的密钥签名 → 发布到 Releases。
 - 版本号 = Actions 运行编号，App 内「我的」会提示新版本，覆盖安装即可
-- 签名密钥放在仓库里是为了免配置；如需更安全，可在仓库 Secrets 里设置 `ANDROID_KEYSTORE_B64` 和 `ANDROID_KEYSTORE_PASS`（会优先使用）。换密钥后需要卸载重装
+- 签名密钥只存在仓库 Secrets 里（`ANDROID_KEYSTORE_B64`、`ANDROID_KEYSTORE_PASS`），不在代码里；没设置就不会发布。原件要自己备份好，丢了就只能再换密钥、所有手机卸载重装
 - 图标：`icons/icon-source.png` 是原图（`scripts/draw_icon_source.py` 画的），换图标时替换它再运行 `python3 make_icons.py`
 
 ## 测试
@@ -69,7 +69,7 @@ node test/e2e.mjs        # 需要改 e2e.mjs 里 Chrome 的 executablePath
 - `manifest.webmanifest`、`sw.js` PWA 配置与离线缓存（改了文件后把 `sw.js` 里的 `CACHE` 版本号 +1）
 - `google-drive/Code.gs` 服务器
 - `icons/`、`make_icons.py`、`scripts/draw_icon_source.py` 图标
-- `capacitor.config.json`、`package.json`、`scripts/build-www.mjs`、`android-res/`、`android-signing/`、`.github/workflows/` 安卓打包
+- `capacitor.config.json`、`package.json`、`scripts/build-www.mjs`、`android-res/`、`.github/workflows/` 安卓打包
 - `test/` 测试
 
 ## 本地预览
